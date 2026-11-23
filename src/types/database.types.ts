@@ -1,0 +1,343 @@
+export type Json =
+  | string
+  | number
+  | boolean
+  | null
+  | { [key: string]: Json | undefined }
+  | Json[]
+
+export interface Database {
+  public: {
+    Tables: {
+      profiles: {
+        Row: {
+          id: string
+          full_name: string
+          avatar_url: string | null
+          user_type: 'individual' | 'household' | 'restaurant' | 'organization'
+          bio: string | null
+          phone: string | null
+          is_admin: boolean
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id: string
+          full_name: string
+          avatar_url?: string | null
+          user_type?: 'individual' | 'household' | 'restaurant' | 'organization'
+          bio?: string | null
+          phone?: string | null
+          is_admin?: boolean
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          full_name?: string
+          avatar_url?: string | null
+          user_type?: 'individual' | 'household' | 'restaurant' | 'organization'
+          bio?: string | null
+          phone?: string | null
+          is_admin?: boolean
+          created_at?: string
+          updated_at?: string
+        }
+      }
+      food_listings: {
+        Row: {
+          id: string
+          donor_id: string
+          title: string
+          description: string
+          food_type: 'vegetarian' | 'non_vegetarian' | 'vegan'
+          total_quantity: number
+          available_quantity: number
+          reserved_quantity: number
+          unit: string
+          preparation_time: string
+          safe_pickup_deadline: string
+          storage_instructions: string
+          allergens: string[]
+          approximate_location: unknown
+          exact_location: unknown
+          address_approx: string
+          address_exact: string
+          images: string[]
+          status: 'active' | 'fully_claimed' | 'expired' | 'cancelled'
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          donor_id: string
+          title: string
+          description: string
+          food_type: 'vegetarian' | 'non_vegetarian' | 'vegan'
+          total_quantity: number
+          available_quantity: number
+          reserved_quantity?: number
+          unit: string
+          preparation_time: string
+          safe_pickup_deadline: string
+          storage_instructions: string
+          allergens?: string[]
+          approximate_location: unknown
+          exact_location: unknown
+          address_approx: string
+          address_exact: string
+          images?: string[]
+          status?: 'active' | 'fully_claimed' | 'expired' | 'cancelled'
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          donor_id?: string
+          title?: string
+          description?: string
+          food_type?: 'vegetarian' | 'non_vegetarian' | 'vegan'
+          total_quantity?: number
+          available_quantity?: number
+          reserved_quantity?: number
+          unit?: string
+          preparation_time?: string
+          safe_pickup_deadline?: string
+          storage_instructions?: string
+          allergens?: string[]
+          approximate_location?: unknown
+          exact_location?: unknown
+          address_approx?: string
+          address_exact?: string
+          images?: string[]
+          status?: 'active' | 'fully_claimed' | 'expired' | 'cancelled'
+          created_at?: string
+          updated_at?: string
+        }
+      }
+      claims: {
+        Row: {
+          id: string
+          listing_id: string
+          receiver_id: string
+          requested_quantity: number
+          status: 'pending' | 'approved' | 'rejected' | 'cancelled' | 'completed' | 'expired'
+          handover_otp: string | null
+          donor_confirmed_at: string | null
+          receiver_confirmed_at: string | null
+          notes: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          listing_id: string
+          receiver_id: string
+          requested_quantity: number
+          status?: 'pending' | 'approved' | 'rejected' | 'cancelled' | 'completed' | 'expired'
+          handover_otp?: string | null
+          donor_confirmed_at?: string | null
+          receiver_confirmed_at?: string | null
+          notes?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          listing_id?: string
+          receiver_id?: string
+          requested_quantity?: number
+          status?: 'pending' | 'approved' | 'rejected' | 'cancelled' | 'completed' | 'expired'
+          handover_otp?: string | null
+          donor_confirmed_at?: string | null
+          receiver_confirmed_at?: string | null
+          notes?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+      }
+      messages: {
+        Row: {
+          id: string
+          claim_id: string
+          sender_id: string
+          content: string
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          claim_id: string
+          sender_id: string
+          content: string
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          claim_id?: string
+          sender_id?: string
+          content?: string
+          created_at?: string
+        }
+      }
+      notifications: {
+        Row: {
+          id: string
+          user_id: string
+          title: string
+          body: string
+          type: 'claim_requested' | 'claim_approved' | 'claim_rejected' | 'handover_confirmed' | 'message_received' | 'listing_expired'
+          reference_id: string | null
+          is_read: boolean
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          user_id: string
+          title: string
+          body: string
+          type: 'claim_requested' | 'claim_approved' | 'claim_rejected' | 'handover_confirmed' | 'message_received' | 'listing_expired'
+          reference_id?: string | null
+          is_read?: boolean
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          user_id?: string
+          title?: string
+          body?: string
+          type?: 'claim_requested' | 'claim_approved' | 'claim_rejected' | 'handover_confirmed' | 'message_received' | 'listing_expired'
+          reference_id?: string | null
+          is_read?: boolean
+          created_at?: string
+        }
+      }
+      reports: {
+        Row: {
+          id: string
+          reporter_id: string
+          reported_user_id: string | null
+          reported_listing_id: string | null
+          reason: string
+          details: string | null
+          status: 'pending' | 'resolved' | 'dismissed'
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          reporter_id: string
+          reported_user_id?: string | null
+          reported_listing_id?: string | null
+          reason: string
+          details?: string | null
+          status?: 'pending' | 'resolved' | 'dismissed'
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          reporter_id?: string
+          reported_user_id?: string | null
+          reported_listing_id?: string | null
+          reason?: string
+          details?: string | null
+          status?: 'pending' | 'resolved' | 'dismissed'
+          created_at?: string
+        }
+      }
+      user_blocks: {
+        Row: {
+          id: string
+          blocker_id: string
+          blocked_id: string
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          blocker_id: string
+          blocked_id: string
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          blocker_id?: string
+          blocked_id?: string
+          created_at?: string
+        }
+      }
+    }
+    Functions: {
+      get_nearby_food_listings: {
+        Args: {
+          p_lat: number
+          p_lng: number
+          p_radius_meters: number
+          p_food_type?: string | null
+          p_exclude_allergens?: string[] | null
+        }
+        Returns: {
+          id: string
+          donor_id: string
+          donor_name: string
+          donor_user_type: string
+          donor_avatar_url: string | null
+          title: string
+          description: string
+          food_type: string
+          total_quantity: number
+          available_quantity: number
+          unit: string
+          preparation_time: string
+          safe_pickup_deadline: string
+          storage_instructions: string
+          allergens: string[]
+          address_approx: string
+          images: string[]
+          status: string
+          created_at: string
+          distance_meters: number
+          latitude: number
+          longitude: number
+        }[]
+      }
+      request_food_claim: {
+        Args: {
+          p_listing_id: string
+          p_quantity: number
+          p_notes?: string | null
+        }
+        Returns: string
+      }
+      approve_food_claim: {
+        Args: {
+          p_claim_id: string
+        }
+        Returns: boolean
+      }
+      reject_food_claim: {
+        Args: {
+          p_claim_id: string
+          p_reason?: string | null
+        }
+        Returns: boolean
+      }
+      cancel_food_claim: {
+        Args: {
+          p_claim_id: string
+        }
+        Returns: boolean
+      }
+      confirm_dual_handover: {
+        Args: {
+          p_claim_id: string
+          p_role: 'donor' | 'receiver'
+          p_otp?: string | null
+        }
+        Returns: {
+          status: string
+          donor_confirmed: boolean
+          receiver_confirmed: boolean
+          is_completed: boolean
+        }
+      }
+    }
+  }
+}
