@@ -3,13 +3,22 @@ import { View, Text, StyleSheet, Alert } from 'react-native';
 import { router } from 'expo-router';
 import { Input } from '../../src/components/ui/Input';
 import { Button } from '../../src/components/ui/Button';
-import { supabase } from '../../src/lib/supabase';
+import { ConfigBanner } from '../../src/components/ui/ConfigBanner';
+import { supabase, isSupabaseConfigured, getSupabaseConfigError } from '../../src/lib/supabase';
 
 export default function ForgotPasswordScreen() {
   const [email, setEmail] = useState('');
   const [loading, setLoading] = useState(false);
 
   const handleReset = async () => {
+    if (!isSupabaseConfigured()) {
+      Alert.alert(
+        'Configuration Required',
+        getSupabaseConfigError() || 'Please configure your Supabase credentials in .env.'
+      );
+      return;
+    }
+
     if (!email) {
       Alert.alert('Error', 'Please enter your email address.');
       return;
@@ -37,6 +46,8 @@ export default function ForgotPasswordScreen() {
       <Text style={styles.subtitle}>
         Enter the email associated with your account and we'll send you a recovery link.
       </Text>
+
+      <ConfigBanner />
 
       <Input
         label="Email Address"

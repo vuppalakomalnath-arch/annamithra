@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { AuthChangeEvent, Session } from '@supabase/supabase-js';
 import { useAuthStore } from '../../../stores/authStore';
-import { supabase } from '../../../lib/supabase';
+import { supabase, isSupabaseConfigured, getSupabaseConfigError } from '../../../lib/supabase';
 import { SignInInput, SignUpInput, ProfileUpdateInput } from '../schemas/authSchemas';
 
 export const useAuth = () => {
@@ -23,6 +23,10 @@ export const useAuth = () => {
       initializeAuth();
     }
 
+    if (!isSupabaseConfigured()) {
+      return;
+    }
+
     const { data: authListener } = supabase.auth.onAuthStateChange(
       async (_event: AuthChangeEvent, currentSession: Session | null) => {
         setSession(currentSession);
@@ -35,11 +39,18 @@ export const useAuth = () => {
     );
 
     return () => {
-      authListener.subscription.unsubscribe();
+      authListener?.subscription?.unsubscribe();
     };
   }, [isInitialized]);
 
   const signIn = async ({ email, password }: SignInInput) => {
+    if (!isSupabaseConfigured()) {
+      throw new Error(
+        getSupabaseConfigError() ||
+          'Supabase project is not configured. Please add your credentials to .env.'
+      );
+    }
+
     const { data, error } = await supabase.auth.signInWithPassword({
       email,
       password,
@@ -52,6 +63,13 @@ export const useAuth = () => {
   };
 
   const signUp = async ({ fullName, email, password, userType, phone }: SignUpInput) => {
+    if (!isSupabaseConfigured()) {
+      throw new Error(
+        getSupabaseConfigError() ||
+          'Supabase project is not configured. Please add your credentials to .env.'
+      );
+    }
+
     const { data, error } = await supabase.auth.signUp({
       email,
       password,
@@ -71,6 +89,12 @@ export const useAuth = () => {
   };
 
   const updateProfile = async (values: ProfileUpdateInput) => {
+    if (!isSupabaseConfigured()) {
+      throw new Error(
+        getSupabaseConfigError() || 'Supabase project is not configured.'
+      );
+    }
+
     if (!user) throw new Error('Not authenticated');
 
     const { data, error } = await supabase

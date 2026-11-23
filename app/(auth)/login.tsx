@@ -10,7 +10,9 @@ import {
 import { router } from 'expo-router';
 import { Input } from '../../src/components/ui/Input';
 import { Button } from '../../src/components/ui/Button';
+import { ConfigBanner } from '../../src/components/ui/ConfigBanner';
 import { useAuth } from '../../src/features/auth/hooks/useAuth';
+import { isSupabaseConfigured, getSupabaseConfigError } from '../../src/lib/supabase';
 import { signInSchema } from '../../src/features/auth/schemas/authSchemas';
 
 export default function LoginScreen() {
@@ -22,6 +24,15 @@ export default function LoginScreen() {
 
   const handleSignIn = async () => {
     setErrors({});
+
+    if (!isSupabaseConfigured()) {
+      Alert.alert(
+        'Configuration Required',
+        getSupabaseConfigError() || 'Please configure your Supabase credentials in .env.'
+      );
+      return;
+    }
+
     const validation = signInSchema.safeParse({ email, password });
     if (!validation.success) {
       const fieldErrors: { [key: string]: string } = {};
@@ -54,6 +65,8 @@ export default function LoginScreen() {
         <Text style={styles.title}>Welcome Back</Text>
         <Text style={styles.subtitle}>Sign in to share or discover surplus food</Text>
       </View>
+
+      <ConfigBanner />
 
       <View style={styles.form}>
         <Input

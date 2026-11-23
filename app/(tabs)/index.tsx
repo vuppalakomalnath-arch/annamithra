@@ -14,6 +14,7 @@ import { useDiscovery } from '../../src/features/discovery/hooks/useDiscovery';
 import { ListingCard } from '../../src/features/listings/components/ListingCard';
 import { FilterSheet } from '../../src/features/discovery/components/FilterSheet';
 import { OpenStreetMapView } from '../../src/features/discovery/components/OpenStreetMapView';
+import { ConfigBanner } from '../../src/components/ui/ConfigBanner';
 import { LoadingState } from '../../src/components/ui/LoadingState';
 
 export default function DiscoveryScreen() {
@@ -37,6 +38,9 @@ export default function DiscoveryScreen() {
 
   return (
     <View style={styles.container}>
+      {/* Top Configuration Warning if unconfigured */}
+      <ConfigBanner compact />
+
       {/* Search & Filter Header */}
       <View style={styles.header}>
         <View style={styles.searchBar}>

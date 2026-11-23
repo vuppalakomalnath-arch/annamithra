@@ -10,7 +10,9 @@ import {
 import { router } from 'expo-router';
 import { Input } from '../../src/components/ui/Input';
 import { Button } from '../../src/components/ui/Button';
+import { ConfigBanner } from '../../src/components/ui/ConfigBanner';
 import { useAuth } from '../../src/features/auth/hooks/useAuth';
+import { isSupabaseConfigured, getSupabaseConfigError } from '../../src/lib/supabase';
 import { signUpSchema } from '../../src/features/auth/schemas/authSchemas';
 import { UserType } from '../../src/types/models';
 
@@ -33,6 +35,15 @@ export default function RegisterScreen() {
 
   const handleSignUp = async () => {
     setErrors({});
+
+    if (!isSupabaseConfigured()) {
+      Alert.alert(
+        'Configuration Required',
+        getSupabaseConfigError() || 'Please configure your Supabase credentials in .env.'
+      );
+      return;
+    }
+
     const validation = signUpSchema.safeParse({
       fullName,
       email,
@@ -77,6 +88,8 @@ export default function RegisterScreen() {
         <Text style={styles.title}>Join FoodShare</Text>
         <Text style={styles.subtitle}>Connect with your local community to reduce food waste</Text>
       </View>
+
+      <ConfigBanner />
 
       <View style={styles.form}>
         <Input

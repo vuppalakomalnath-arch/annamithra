@@ -10,6 +10,8 @@ import {
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '../../src/features/auth/hooks/useAuth';
+import { isSupabaseConfigured, getSupabaseConfigError } from '../../src/lib/supabase';
+import { ConfigBanner } from '../../src/components/ui/ConfigBanner';
 import { Avatar } from '../../src/components/ui/Avatar';
 import { Badge } from '../../src/components/ui/Badge';
 import { Button } from '../../src/components/ui/Button';
@@ -70,12 +72,23 @@ export default function ProfileScreen() {
   };
 
   const handleQuickSwitch = async (email: string) => {
+    if (!isSupabaseConfigured()) {
+      Alert.alert(
+        'Configuration Required',
+        getSupabaseConfigError() || 'Please configure your Supabase credentials in .env.'
+      );
+      return;
+    }
+
     try {
       await signOut();
       await signIn({ email, password: 'FoodShare123!' });
       Alert.alert('Switched', `Now logged in as ${email}`);
     } catch (err: any) {
-      Alert.alert('Switch Failed', err.message);
+      Alert.alert(
+        'Switch Failed',
+        `${err.message}\n\nNote: If this account does not exist in your Supabase project yet, please create it once via "Create an Account" with password "FoodShare123!".`
+      );
     }
   };
 
@@ -87,6 +100,7 @@ export default function ProfileScreen() {
         <Text style={styles.emptyText}>
           Create food listings, claim surplus meals, and coordinate pickups with neighbors.
         </Text>
+        <ConfigBanner />
         <View style={styles.authButtons}>
           <Button
             title="Sign In"

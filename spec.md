@@ -46,6 +46,13 @@ Claim workflow:
 - Both parties communicate.
 - Both parties confirm handover.
 
+Messaging and communication:
+- Direct in-app text messaging.
+- Optional in-app voice calling with phone-number masking between food donors and receivers.
+- Calling is restricted exclusively to the donor and receiver of an approved, active claim.
+- Personal phone numbers, virtual numbers, and provider credentials must never be exposed to clients.
+- Telephony provider integration must be modular and optional.
+
 No payments, delivery personnel or delivery management.
 
 ## 3. Core features
@@ -58,11 +65,12 @@ No payments, delivery personnel or delivery management.
 6. Request and approval system.
 7. Atomic quantity reservation.
 8. Direct messaging.
-9. Pickup coordination.
-10. Dual handover confirmation.
-11. Notifications.
-12. Reporting and blocking.
-13. Basic admin moderation.
+9. Optional masked voice calling.
+10. Pickup coordination.
+11. Dual handover confirmation.
+12. Notifications.
+13. Reporting and blocking.
+14. Basic admin moderation.
 
 ## 4. Architecture requirements
 
@@ -78,6 +86,7 @@ No payments, delivery personnel or delivery management.
 - Zod input validation.
 - Loading, empty, success and error states.
 - Offline drafts and cached discovery data.
+- Modular cloud telephony adapter with zero client credential exposure.
 
 Never expose service-role credentials in the mobile application.
 
