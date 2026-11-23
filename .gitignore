@@ -2,6 +2,9 @@ node_modules/
 .expo/
 dist/
 npm-debug.*
+yarn-debug.*
+yarn-error.*
+*.log
 *.jks
 *.p8
 *.p12
@@ -10,13 +13,16 @@ npm-debug.*
 *.orig.*
 web-build/
 
-# macOS
+# OS generated
 .DS_Store
+Thumbs.db
 
-# Environment variables
+# Environment variables & secrets (NEVER COMMIT)
 .env
 .env.local
-.env.production
+.env.development.local
+.env.test.local
+.env.production.local
 .env*.local
 
 # Supabase local generated
