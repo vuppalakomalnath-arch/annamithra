@@ -9,7 +9,7 @@
     "web": "expo start --web",
     "ts:check": "tsc --noEmit",
     "lint": "tsc --noEmit",
-    "test": "node --test tests/unit/*.test.js"
+    "test": "node --test tests/unit/*.test.mjs"
   },
   "dependencies": {
     "@expo/vector-icons": "^15.1.1",
