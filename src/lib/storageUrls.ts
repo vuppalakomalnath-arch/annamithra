@@ -4,15 +4,11 @@ import {
   AppStorageBucket,
   parseSupabaseStorageRef,
 } from '../utils/storageUrlParser';
-
-interface CacheEntry {
-  url: string;
-  expiresAtMs: number;
-}
+import { SignedUrlCacheStore } from '../utils/signedUrlCache';
 
 const SIGNED_URL_TTL_SECONDS = 3600; // 1 hour server TTL
 const CLIENT_CACHE_TTL_MS = 45 * 60 * 1000; // refresh 15m before expiry
-const signedUrlCache = new Map<string, CacheEntry>();
+const signedUrlCache = new SignedUrlCacheStore();
 
 export async function resolveStorageUrl(rawUrl?: string | null): Promise<string | null> {
   if (!rawUrl) return null;
@@ -20,9 +16,9 @@ export async function resolveStorageUrl(rawUrl?: string | null): Promise<string 
   if (!ref) return rawUrl;
 
   const cacheKey = `${ref.bucket}:${ref.path}`;
-  const cached = signedUrlCache.get(cacheKey);
-  if (cached && cached.expiresAtMs > Date.now()) {
-    return cached.url;
+  const cached = signedUrlCache.getValid(cacheKey);
+  if (cached) {
+    return cached;
   }
 
   const { data, error } = await supabase.storage
@@ -33,10 +29,7 @@ export async function resolveStorageUrl(rawUrl?: string | null): Promise<string 
     return null;
   }
 
-  signedUrlCache.set(cacheKey, {
-    url: data.signedUrl,
-    expiresAtMs: Date.now() + CLIENT_CACHE_TTL_MS,
-  });
+  signedUrlCache.set(cacheKey, data.signedUrl, CLIENT_CACHE_TTL_MS);
   return data.signedUrl;
 }
 

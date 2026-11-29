@@ -12,6 +12,8 @@ import {
   looksLikeExactStreetAddress,
 } from '../../src/utils/geocoding.ts';
 import { parseSupabaseStorageRef } from '../../src/utils/storageUrlParser.ts';
+import { SignedUrlCacheStore } from '../../src/utils/signedUrlCache.ts';
+import { purgeUserStorageObjects } from '../../src/lib/accountCleanup.ts';
 
 const root = process.cwd();
 
@@ -243,4 +245,94 @@ test('Final Security: Throttled Nominatim client, public street heuristic, and s
   const second = await reverse(17.55, 78.49);
   assert.match(second.addressApprox, /Madhapur/);
   assert.equal(fetchCalls, 2);
+});
+
+test('Final Security: SignedUrlCacheStore evicts expired signed URLs and refreshes cleanly', () => {
+  const cache = new SignedUrlCacheStore();
+  cache.set('food-listing-images:u1/meal.jpg', 'https://signed.example.com/1?token=abc', 1000, 10000);
+  assert.equal(
+    cache.getValid('food-listing-images:u1/meal.jpg', 10500),
+    'https://signed.example.com/1?token=abc'
+  );
+  // Past expiry -> must return null and evict entry
+  assert.equal(cache.getValid('food-listing-images:u1/meal.jpg', 11000), null);
+  assert.equal(cache.getValid('food-listing-images:u1/meal.jpg', 10500), null);
+});
+
+test('Final Security: Storage cleanup deletes paginated/nested objects before DB deletion and supports retry on partial failure', async () => {
+  const bucketFiles = {
+    'food-listing-images': [
+      ...Array.from({ length: 105 }, (_, i) => `u1/photo_${i}.jpg`),
+      'u1/nested/extra.jpg',
+    ],
+    avatars: ['u1/avatar.png'],
+  };
+  let failRemoveOnAvatars = true;
+
+  const mockStorageClient = {
+    from(bucket) {
+      return {
+        async list(prefix = '', { limit = 100, offset = 0 } = {}) {
+          const all = bucketFiles[bucket] || [];
+          const directNames = new Set();
+          const nestedFolderNames = new Set();
+
+          for (const pathItem of all) {
+            if (!pathItem.startsWith(`${prefix}/`)) continue;
+            const rel = pathItem.slice(prefix.length + 1);
+            const slashIdx = rel.indexOf('/');
+            if (slashIdx === -1) directNames.add(rel);
+            else nestedFolderNames.add(rel.slice(0, slashIdx));
+          }
+
+          const entries = [
+            ...[...nestedFolderNames].map((name) => ({ name, id: null, metadata: null })),
+            ...[...directNames].map((name) => ({ name, id: name, metadata: { size: 123 } })),
+          ];
+          return { data: entries.slice(offset, offset + limit), error: null };
+        },
+        async remove(paths) {
+          if (bucket === 'avatars' && failRemoveOnAvatars) {
+            return { data: null, error: { message: 'Simulated transient Storage network error' } };
+          }
+          bucketFiles[bucket] = bucketFiles[bucket].filter((p) => !paths.includes(p));
+          return { data: paths, error: null };
+        },
+      };
+    },
+  };
+
+  // Partial failure on avatars aborts cleanly so account deletion won't orphan storage files
+  await assert.rejects(
+    () => purgeUserStorageObjects('u1', mockStorageClient),
+    /Unable to clean up uploaded files before account deletion/i
+  );
+  assert.equal(bucketFiles['food-listing-images'].length, 0);
+  assert.equal(bucketFiles.avatars.length, 1);
+
+  // Retry succeeds cleanly once transient error resolves
+  failRemoveOnAvatars = false;
+  const retryDeleted = await purgeUserStorageObjects('u1', mockStorageClient);
+  assert.equal(retryDeleted, 1);
+  assert.equal(bucketFiles.avatars.length, 0);
+
+  // Verify useAuth.ts runs can_delete_my_account -> purgeUserStorageObjects -> delete_my_account in order
+  const useAuthSrc = fs.readFileSync(path.join(root, 'src/features/auth/hooks/useAuth.ts'), 'utf8');
+  const preIdx = useAuthSrc.indexOf('can_delete_my_account');
+  const purgeIdx = useAuthSrc.indexOf('purgeUserStorageObjects(');
+  const rpcIdx = useAuthSrc.indexOf("rpc('delete_my_account')");
+  assert.ok(preIdx > 0 && purgeIdx > preIdx && rpcIdx > purgeIdx);
+});
+
+test('Final Security: Every listing and avatar image surface routes through StorageImage or Avatar signed-URL resolvers', () => {
+  for (const file of [
+    'src/features/listings/components/ListingCard.tsx',
+    'app/listing/[id].tsx',
+    'app/(tabs)/create.tsx',
+  ]) {
+    const src = fs.readFileSync(path.join(root, file), 'utf8');
+    assert.match(src, /StorageImage/, `${file} must render images via StorageImage`);
+  }
+  const avatarSrc = fs.readFileSync(path.join(root, 'src/components/ui/Avatar.tsx'), 'utf8');
+  assert.match(avatarSrc, /useResolvedStorageUrl/);
 });

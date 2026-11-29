@@ -14,6 +14,7 @@ const SAFE_MESSAGE_PATTERNS = [
   /food listing is no longer active/i,
   /cannot cancel a listing with approved/i,
   /please complete or cancel active approved claims/i,
+  /unable to clean up uploaded files/i,
   /please sign in/i,
   /please verify your email/i,
   /authentication required/i,

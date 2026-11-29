@@ -415,6 +415,10 @@ BEGIN
     PERFORM set_config('request.jwt.claim.sub', v_blocked_id::text, true);
     SET LOCAL ROLE authenticated;
 
+    IF NOT COALESCE((public.can_delete_my_account()->>'allowed')::boolean, false) THEN
+        RAISE EXCEPTION 'FAIL Case 7b0: can_delete_my_account() should allow user without approved claims';
+    END IF;
+
     IF public.delete_my_account() IS DISTINCT FROM TRUE THEN
         RAISE EXCEPTION 'FAIL Case 7b: delete_my_account() did not return true';
     END IF;
@@ -440,11 +444,15 @@ BEGIN
     -- ------------------------------------------------------------------------
     -- CASE 8: Private storage buckets, scoped image access & realtime publication
     -- ------------------------------------------------------------------------
-    IF EXISTS (
-        SELECT 1 FROM storage.buckets
-        WHERE id IN ('food-listing-images', 'avatars') AND public = true
-    ) THEN
-        RAISE EXCEPTION 'FAIL Case 8a: storage buckets must be private (public = false)';
+    SELECT count(*) INTO v_cnt
+    FROM storage.buckets
+    WHERE id IN ('food-listing-images', 'avatars')
+      AND public = false
+      AND file_size_limit = 5242880
+      AND allowed_mime_types = ARRAY['image/jpeg', 'image/png', 'image/webp']::text[];
+
+    IF v_cnt <> 2 THEN
+        RAISE EXCEPTION 'FAIL Case 8a: both storage buckets must exist with public=false, 5MB limit, and JPEG/PNG/WebP MIME allowlist (matched % of 2)', v_cnt;
     END IF;
 
     IF EXISTS (

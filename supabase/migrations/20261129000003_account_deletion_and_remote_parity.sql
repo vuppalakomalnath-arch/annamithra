@@ -43,6 +43,35 @@ END $$;
 -- and auth.users account (cascading profile, messages, notifications, blocks),
 -- while preserving safety report audit records (via ON DELETE SET NULL).
 -- Blocked if the caller is part of an active 'approved' handover claim.
+CREATE OR REPLACE FUNCTION public.can_delete_my_account()
+RETURNS JSONB AS $$
+DECLARE
+    v_uid UUID := auth.uid();
+BEGIN
+    IF v_uid IS NULL THEN
+        RAISE EXCEPTION 'Authentication required.' USING ERRCODE = '42501';
+    END IF;
+
+    IF EXISTS (
+        SELECT 1
+        FROM public.claims c
+        JOIN public.food_listings fl ON fl.id = c.listing_id
+        WHERE c.status = 'approved'
+          AND (c.receiver_id = v_uid OR fl.donor_id = v_uid)
+    ) THEN
+        RETURN jsonb_build_object(
+            'allowed', false,
+            'reason', 'Please complete or cancel active approved claims before deleting your account.'
+        );
+    END IF;
+
+    RETURN jsonb_build_object('allowed', true, 'reason', null);
+END;
+$$ LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public;
+
+REVOKE ALL ON FUNCTION public.can_delete_my_account() FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.can_delete_my_account() TO authenticated;
+
 CREATE OR REPLACE FUNCTION public.delete_my_account()
 RETURNS BOOLEAN AS $$
 DECLARE

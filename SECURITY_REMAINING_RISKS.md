@@ -1,49 +1,41 @@
 # Security Remaining Risks & Accepted Limitations — FoodShare (Annamithra)
 
-This document records all **remaining residual risks**, **unverified production/device surfaces**, and **intentional architectural trade-offs** on branch `security-audit`.
+This document records all **remaining operational gaps**, **unverified runtime surfaces**, and **intentional architectural trade-offs** on branch `security-audit` after deploying migrations `20261128000003`–`20261129000003` to hosted Supabase `exxkobaplttxxjoommoo`.
 
 ---
 
-## 1. Pending Production & Operational Gates
+## 1. Remaining Operational & Platform Gaps Before Full Public Launch
 
-1. **Pending Remote Supabase Migrations (`exxkobaplttxxjoommoo`)**
-   - Status: Migrations `20261128000003`, `20261129000001`, `20261129000002`, and `20261129000003` are verified locally across ephemeral Docker PostgreSQL 17 + PostGIS + PostgREST v12 (`P0_EXIT:0`, `FULL_EXIT:0`, `FINAL_EXIT:0`), **not yet applied to remote `exxkobaplttxxjoommoo`**.
-   - Legacy columns `food_listings.address_exact` and `food_listings.exact_location` remain preserved (with `anon`/`authenticated` `SELECT`/`INSERT`/`UPDATE` revoked) until post-migration row-preservation verification is signed off.
+1. **Supabase Auth Dashboard Leaked Password Protection & Dashboard-Only Settings (`WARN`)**
+   - `get_advisors` (`security`) continues to report `auth_leaked_password_protection` disabled on hosted `exxkobaplttxxjoommoo`. Enable HaveIBeenPwned password checks in **Supabase Dashboard -> Authentication -> Providers / Password Security**.
+   - Public `/auth/v1/settings` verified `mailer_autoconfirm = false`, `external.email = true`, and `anonymous_users = false`, while custom SMTP health, exact Site URL, and exact Redirect URL allowlists are not editable or readable via SQL and must be verified by the owner in Dashboard before public release.
 
-2. **Remaining Moderate `npm audit` Advisories (`5` Moderate, `0` High, `0` Critical)**
-   - After upgrading `zod` to `4.6.7`, zero High or Critical vulnerabilities remain.
-   - `5` moderate advisories persist inside `@expo/fingerprint`/`minimatch` (`expo ~58.0.26`) and dev-only `@expo/ngrok`/`uuid`; patching via `npm audit fix --force` would downgrade `expo` below SDK 58 and break compatibility. Monitor Expo SDK `58.x` minor/patch releases.
+2. **Web Hosting Deployment & Interactive Browser Verification (`BLOCKED`)**
+   - `npx expo export --platform web` produced a clean `dist/` bundle (`0` secret patterns across `25` files), **but** `npx vercel whoami` is `Logged out` (`Exit 1`) and Chrome DevTools automation previously timed out awaiting remote debugging consent. Live deployed Web UI headers (`vercel.json` / `public/_headers`) and interactive Chromium walkthrough remain unverified on the live host.
 
-3. **Historical Git Commits Contain Old Demo Credential (`'FoodShare123!'`)**
-   - `'FoodShare123!'`, `donor@foodshare.local`, and `receiver@foodshare.local` are purged from the entire current codebase (`app/` and `src/`).
-   - Commits `72dbfe2` and `4b0436a` remain in Git history; remove/rotate any matching seeded test accounts in remote Supabase Auth and evaluate `git filter-repo` if making the repository public.
+3. **EAS Project Configuration, Store Signing & Physical Mobile Hardware (`BLOCKED / PENDING HARDWARE`)**
+   - `eas-cli` is logged in as `vuppalakomalnath1`, but `app.json` has no `extra.eas.projectId`, preventing non-interactive EAS builds until initialized (`eas init`) and paired with Android Upload Keystore / Apple Developer certificates.
+   - Physical Android (`com.annamithra.foodshare`) & iOS (`com.annamithra.foodshare`) hardware verification (`A-01..A-12`, `I-01..I-12`, real device Keystore/Keychain `SecureStore`, camera/gallery EXIF handling, deep links) remains **PENDING physical hardware**.
 
-4. **Supabase Auth Dashboard Security Settings**
-   - `get_advisors` (`security`) reported `[WARN] auth_leaked_password_protection` disabled on remote `exxkobaplttxxjoommoo`.
-   - GoTrue Auth SMTP, Site URL, and Redirect URL allowlists cannot be inspected via MCP SQL tools and must be verified by the owner in Supabase Dashboard.
+4. **Remaining Moderate `npm audit` Advisories & Expo Doctor Package Versions**
+   - `npm audit --json`: **`0` critical, `0` high**, **`5` moderate** (`@expo/fingerprint`, `@expo/ngrok`, `expo`, `minimatch`, `uuid`) — Zod `4.6.7` resolved the high advisory.
+   - `npx expo-doctor` notes `6` package version mismatches relative to Expo SDK 58 (`react-native-webview` `13.17.0` vs `14.0.1`, `expo` `58.0.26` vs `~58.1.0`, `expo-crypto`, `expo-location`, `expo-router`, `react-native-svg`).
 
----
-
-## 2. Residual Technical & Architectural Trade-Offs
-
-5. **Public Browsing Trade-Offs (Discovery Catalog & Active Listing Media)**
-   - Public discovery exposes active listing summaries, deterministic grid-obfuscated coordinates, and public profile fields (`id`, `full_name`, `avatar_url`, `user_type`, `bio`). While `food-listing-images` is now set private (`public = false`) with 1-hour signed URLs (`createSignedUrl`) and blocks draft/cancelled/deleted images, an active listing's image remains accessible via `createSignedUrl` during the listing's `active` window.
-   - Web browser sessions still persist in `window.localStorage` (`webSafeStorage` in `src/lib/secureStorage.ts`) due to Expo Web browser architecture; native iOS/Android sessions use chunked `expo-secure-store` (`Keychain` / `Keystore`).
-
-6. **Address Text & Approximate Location Inference**
-   - Salted deterministic obfuscation prevents multi-listing coordinate triangulation, and `create.tsx` warns if `addressApprox` matches street/flat/unit patterns (`looksLikeExactStreetAddress()`). However, free-text fields (`title`, `description`, `address_approx`) rely on donors not pasting precise street numbers.
-
-7. **Client Geocoding via Public Nominatim Service**
-   - Reverse geocoding on Web is throttled (`1100 ms` min interval), cached in memory, bounded by an `8000 ms` timeout, and displays `© OpenStreetMap contributors` attribution. Still relies on third-party Nominatim availability and sends requested lookup coordinates from client IP to `nominatim.openstreetmap.org`.
-
-8. **PostGIS System Table & Extension Schema Advisor Notices**
-   - Hosted Supabase Security Advisors flag `rls_disabled_in_public` on extension-owned `public.spatial_ref_sys` and `extension_in_public` on `postgis`; both are standard when PostGIS `geography` columns live in `public` and are intentionally left intact to avoid breaking existing columns.
+5. **Historical Git Commits & Legacy Columns**
+   - Old demo credential `'FoodShare123!'` is purged from all current files (`app/` and `src/` verified via unit tests), but still exists in historical commits `72dbfe2` / `4b0436a`; rewrite Git history (`git filter-repo`) if making the repo public.
+   - Legacy `food_listings.address_exact` & `exact_location` columns remain in PostgreSQL (with `SELECT`/`INSERT`/`UPDATE` revoked from `PUBLIC`/`anon`/`authenticated`) for owner retention safety until a later cleanup migration.
 
 ---
 
-## 3. Surfaces Not Yet Executed End-to-End
+## 2. Accepted Technical & Architectural Trade-Offs
 
-- **Remote Supabase Migrations & Live Hosted API Smoke Tests** — Awaiting user approval (`apply_migration`).
-- **Production Vercel Web Deployment & Hosted E2E Verification** — Awaiting user approval.
-- **Interactive Chrome E2E Replay on Exported `dist/` Build** — Blocked on Chrome remote debugging approval (`"Allow"` prompt timeout).
-- **Physical Android (`com.annamithra.foodshare`) & iOS (`com.annamithra.foodshare`) Device Runtime Verification** — Pending hardware / EAS builds.
+6. **Public Discovery & Active Listing Signed Media**
+   - Public discovery exposes active listing summaries, deterministic grid-obfuscated coordinates (~`200–450 m`), and safe profile fields (`id`, `full_name`, `avatar_url`, `user_type`, `bio`). While `food-listing-images` & `avatars` are private (`public = false`) and cancelled/unattached listing photos fail `createSignedUrl` for third parties, an active listing's images remain signable during its `active` window.
+   - Web browser sessions persist in `window.localStorage` (`webSafeStorage` in `src/lib/secureStorage.ts`) per Expo Web browser storage design, whereas native iOS/Android sessions use chunked `expo-secure-store` (`Keychain` / `Keystore`).
+
+7. **Donor-Entered Free Text & Client Reverse Geocoding**
+   - Deterministic cell obfuscation prevents coordinate triangulation, and `create.tsx` warns if `addressApprox` matches street/building patterns (`looksLikeExactStreetAddress()`), yet free-text `title` / `description` / `address_approx` still rely on donors not typing apartment/house numbers manually.
+   - Reverse geocoding on Web uses rate-limited (`1100 ms`), cached queries to public `nominatim.openstreetmap.org` (`© OpenStreetMap contributors`).
+
+8. **Supabase PostGIS & RPC Security Advisories**
+   - Hosted advisors report `rls_disabled_in_public` on PostGIS-owned `public.spatial_ref_sys`, `extension_in_public` on `postgis`, `rls_enabled_no_policy` (`INFO`) on intentionally server-only `location_obfuscation_salts` and `rate_limit_events`, and `0028`/`0029` notices on intentional public/authenticated `SECURITY DEFINER` RPCs (including `get_nearby_food_listings`, `can_read_listing_storage_object`, `is_claim_receiver_for_listing`, all returning fail-closed when `auth.uid()` is null).

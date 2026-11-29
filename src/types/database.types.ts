@@ -435,6 +435,13 @@ export interface Database {
         }
         Returns: Json
       }
+      can_delete_my_account: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          allowed: boolean
+          reason: string | null
+        }
+      }
       delete_my_account: {
         Args: Record<PropertyKey, never>
         Returns: boolean

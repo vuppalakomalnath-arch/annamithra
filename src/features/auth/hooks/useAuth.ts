@@ -4,6 +4,7 @@ import {
   PUBLIC_PROFILE_COLUMNS,
   useAuthStore,
 } from '../../../stores/authStore';
+import { purgeUserStorageObjects } from '../../../lib/accountCleanup';
 import {
   supabase,
   isSupabaseConfigured,
@@ -481,24 +482,20 @@ export const useAuth = () => {
       throw new Error('Please sign in with a verified account first.');
     }
 
-    // Best-effort cleanup of user-owned storage objects via Storage API
-    for (const bucket of ['food-listing-images', 'avatars'] as const) {
-      try {
-        const { data: objects } = await supabase.storage
-          .from(bucket)
-          .list(user.id, { limit: 100 });
-        if (objects && objects.length > 0) {
-          const paths = objects
-            .filter((obj) => obj.name && !obj.name.endsWith('/'))
-            .map((obj) => `${user.id}/${obj.name}`);
-          if (paths.length > 0) {
-            await supabase.storage.from(bucket).remove(paths);
-          }
-        }
-      } catch {
-        // Proceed with authoritative account deletion even if storage listing is empty/unavailable
-      }
+    // Pre-flight server eligibility check BEFORE removing Storage objects
+    const { data: eligibility, error: checkError } = await supabase.rpc(
+      'can_delete_my_account'
+    );
+    if (checkError) throw checkError;
+    if (eligibility && eligibility.allowed === false) {
+      throw new Error(
+        eligibility.reason ||
+          'Please complete or cancel active approved claims before deleting your account.'
+      );
     }
+
+    // Delete user-owned Storage objects first via Storage API (aborts cleanly on failure for safe retry)
+    await purgeUserStorageObjects(user.id, supabase.storage);
 
     const { error } = await supabase.rpc('delete_my_account');
     if (error) throw error;

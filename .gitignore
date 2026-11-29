@@ -19,11 +19,21 @@ Thumbs.db
 
 # Environment variables & secrets (NEVER COMMIT)
 .env
-.env.local
-.env.development.local
-.env.test.local
-.env.production.local
-.env*.local
+.env.*
+!.env.example
+
+# Editor & tool settings
+.vscode/
+
+# Build, deploy, coverage & native binary artifacts
+.vercel/
+coverage/
+*.tsbuildinfo
+*.pem
+*.keystore
+*.apk
+*.aab
+*.ipa
 
 # Supabase local generated
 supabase/.temp/

@@ -1,57 +1,48 @@
 # Production Security Deployment Checklist — FoodShare (Annamithra)
 
-Complete **all** items in exact order before pointing production traffic to this release.
+Hosted backend hardening (`20261128000003`–`20261129000003`) has been executed and verified against **`annamithra` (`exxkobaplttxxjoommoo`)**. Complete the remaining Dashboard, Web hosting, EAS native build, and store compliance items below before opening public production traffic.
 
 ---
 
 ## 1. Pre-Migration Backup & Data Preservation Checks (Remote Supabase)
 
-- [ ] Take a full point-in-time snapshot / logical backup of the remote Supabase PostgreSQL database before applying any migrations.
-- [ ] Run pre-migration inspection on `public.food_listings` to record exact baseline counts:
-  - Total rows in `public.food_listings`
-  - Rows with non-null `address_exact` and `exact_location`
-  - Rows missing either exact column
-- [ ] Confirm there are no conflicting manual hotfixes or ad-hoc triggers/policies on `profiles`, `food_listings`, `claims`, `messages`, `notifications`, `reports`, or `user_blocks`.
+- [x] Checked remote backup status (`pitr_enabled: false`, `walg_enabled: true`) and captured full logical schema (`pre_migration_public_schema.sql`), data (`pre_migration_public_data.sql`), and Storage/Auth/Realtime metadata (`pre_migration_metadata.json`) into gitignored `supabase/.temp/backups/`.
+- [x] Recorded baseline counts on `public.food_listings` (`1` row `3a866b75-1f82-4f52-b324-9a8940f85d87`, both exact columns non-null, `0` partial missing, `0` storage objects, `2` users).
+- [x] Audited remote triggers/policies/functions before migration for compatibility.
 
-## 2. Apply Security Migrations in Order
+## 2. Security Migrations Applied & Verified Live (`exxkobaplttxxjoommoo`)
 
-Apply the four security migrations (review diff carefully first; none drop legacy `address_exact` or `exact_location` columns destructively):
+Applied sequentially in explicit transactions (`BEGIN; ... COMMIT;`) and tracked cleanly in `supabase_migrations.schema_migrations`:
 
-1. [ ] `supabase/migrations/20261128000003_p0_admin_and_location_security.sql`
-2. [ ] `supabase/migrations/20261129000001_security_hardening_p1_p3.sql`
-3. [ ] `supabase/migrations/20261129000002_final_verification_hardening.sql`
-4. [ ] `supabase/migrations/20261129000003_account_deletion_and_remote_parity.sql`
+1. [x] `supabase/migrations/20261128000003_p0_admin_and_location_security.sql`
+2. [x] `supabase/migrations/20261129000001_security_hardening_p1_p3.sql`
+3. [x] `supabase/migrations/20261129000002_final_verification_hardening.sql`
+4. [x] `supabase/migrations/20261129000003_account_deletion_and_remote_parity.sql`
 
-Post-migration remote database verification queries:
-- [ ] Verify every row in `public.food_listings` with private coordinates/addresses is present in `public.food_listing_private_locations` (`0` missing rows).
-- [ ] Verify `approximate_location` on existing listings differs from `food_listing_private_locations.exact_location` and no public listing row still leaks exact coordinates.
-- [ ] Verify `pg_tables` confirms `rowsecurity = true` on all 10 application tables (`profiles`, `food_listings`, `food_listing_private_locations`, `claims`, `messages`, `notifications`, `reports`, `user_blocks`, `location_obfuscation_salts`, `rate_limit_events`).
-- [ ] Verify `anon` and `authenticated` have zero `SELECT`/`INSERT`/`UPDATE` privileges on `profiles.is_admin`, `profiles.phone`, `claims.handover_otp`, `food_listings.address_exact`, `food_listings.exact_location`, `location_obfuscation_salts`, and `rate_limit_events`.
-- [ ] Do **NOT** drop legacy columns `food_listings.address_exact` / `food_listings.exact_location` until post-migration retention/backup verification is signed off by the project owner.
+Post-migration remote database checks verified live:
+- [x] Existing listing `3a866b75-...` preserved in `public.food_listing_private_locations` (`private_loc_count = 1`, `preserved_match = 1`).
+- [x] `ST_Equals(approximate_location, exact_location) = false` across all rows (`approx_equals_exact_now = 0`).
+- [x] RLS enabled on all `10` application tables; `anon`/`authenticated` have `0` grants on `profiles.is_admin`, `profiles.phone`, `claims.handover_otp`, `food_listings.address_exact`, `food_listings.exact_location`, `location_obfuscation_salts`, and `rate_limit_events`.
+- [x] `claims` removed from `supabase_realtime` (`supabase_realtime` contains only `messages` and `notifications`).
+- [ ] **Owner Sign-Off:** Legacy columns `food_listings.address_exact` / `food_listings.exact_location` remain preserved with client privileges revoked; drop only in a future cleanup migration after retention sign-off.
 
 ## 3. Supabase Auth, Credentials & Dashboard Configuration
 
-- [ ] **Rotate/Delete Demo Accounts:** Check `auth.users` for any previously seeded test accounts (e.g., `donor@foodshare.local`, `receiver@foodshare.local`, or accounts created with `'FoodShare123!'`); delete them or rotate their passwords immediately.
-- [ ] **Verify Admin Accounts:** Inspect `SELECT id FROM public.profiles WHERE is_admin = true;` via privileged SQL / `service_role`. Revoke any unintended admin flag using `SELECT public.admin_set_profile_admin_status('<user-id>', false);` and grant only authorized moderators using `SELECT public.admin_set_profile_admin_status('<admin-id>', true);`.
-- [ ] **Email Confirmation & Recovery Settings:** Confirm "Enable email confirmations" is ON, custom/production SMTP is healthy (no sandbox rate-limit surprises), and Email OTP / PKCE expiry windows are appropriately short.
-- [ ] **Site URL & Redirect Allowlist:** Ensure **only** exact production web origins (`https://<prod-domain>/auth/callback`) and production app schemes (`foodshare://auth/callback`) are allowlisted in Supabase Auth Redirect URLs — remove temporary local tunnel/dev URLs before production launch.
-- [ ] **Password Policy & Leak Protection:** Enable minimum password strength (>= 8 chars recommended, matched on client & server) and leaked-password protection if available on your Supabase plan.
+- [x] Confirmed `/auth/v1/settings`: `external.email = true`, `anonymous_users = false`, `mailer_autoconfirm = false` (email confirmation required).
+- [ ] **Enable Leaked Password Protection:** Turn ON **HaveIBeenPwned leaked-password protection** in Supabase Dashboard -> Auth -> Providers / Password Security (still flagged `WARN auth_leaked_password_protection` by MCP `get_advisors`).
+- [ ] **Verify Admin Accounts:** Inspect `SELECT id FROM public.profiles WHERE is_admin = true;` via privileged SQL / `service_role` (currently `0` admins) and grant only authorized moderators via `admin_set_profile_admin_status()`.
+- [ ] **Audit Seeded Accounts / SMTP / Redirect URLs:** Verify production SMTP provider limits/DKIM/SPF, check `auth.users` for any pre-audit test users (`2` original accounts kept untouched), and confirm **Site URL** + **Redirect URL allowlists** contain only production domains (`https://<prod-domain>/auth/callback`) and `foodshare://auth/callback`.
 
 ## 4. Storage, Environment & Hosting Configuration
 
-- [ ] Confirm `storage.buckets` in remote Supabase enforces `public = false` (private buckets), `file_size_limit = 5242880`, and `allowed_mime_types = ['image/jpeg', 'image/png', 'image/webp']` for both `food-listing-images` and `avatars`.
-- [ ] Test uploading an invalid MIME file (e.g., `image/svg+xml`) and a file > 5 MB directly against remote Supabase Storage to verify server-side enforcement, and confirm cancelled listing photos fail `createSignedUrl`.
-- [ ] Verify production build environment variables contain **only** `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_ANON_KEY` (never `SUPABASE_SERVICE_ROLE_KEY` or database passwords).
-- [ ] Verify web deployment headers (`vercel.json` / `public/_headers`) deliver CSP, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy`, and `Strict-Transport-Security` in live HTTP response headers and SPA rewrites resolve `/auth/callback`.
-- [ ] Ensure `EXPO_PUBLIC_APP_URL` / web deployment origin is configured cleanly for PKCE auth redirects.
+- [x] Verified live `storage.buckets`: `avatars` and `food-listing-images` both enforce `public = false`, `file_size_limit = 5242880` (`5 MB`), and `allowed_mime_types = ['image/jpeg', 'image/png', 'image/webp']`.
+- [x] Verified live against hosted Storage: SVG & `> 5 MB` uploads rejected, cross-folder upload rejected, public URL returns `HTTP 400`, signed URLs enforced by listing/avatar RLS and expiry (`HTTP 400` after TTL).
+- [x] Verified exported `dist/` web bundle contains `0` secret/key patterns (`EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_ANON_KEY` only).
+- [ ] **Deploy Web Bundle & Verify Live Headers:** Log into Vercel CLI (`vercel login`) or connect CI/Git integration, set `EXPO_PUBLIC_APP_URL`, deploy `dist/` (`vercel.json`), and verify HTTP response headers (`CSP`, `X-Frame-Options`, `nosniff`, `HSTS`) and `/auth/callback` rewrite live.
 
-## 5. Pre-Launch Functional, Native & Dependency Checks
+## 5. Pre-Launch Functional, Native & Governance Checks
 
-- [x] `zod` upgraded to `4.6.7` locally (`0` high, `0` critical in `npm audit`); `54/54` unit tests, `npx tsc --noEmit`, and `npm run lint` (`0` errors) passing.
-- [ ] Run end-to-end smoke test on live **Web**, **Android**, and **iOS** builds against staging/production (see [STORE_PUBLICATION_CHECKLIST.md](./STORE_PUBLICATION_CHECKLIST.md) and [NATIVE_BUILD_AND_RUNTIME_TESTING.md](./NATIVE_BUILD_AND_RUNTIME_TESTING.md)):
-  - Sign up with unverified email -> blocked from tabs/dashboard until email verified.
-  - Password reset link -> `/(auth)/reset-password` strictly isolates session until reset completes; check browser URL bar contains no remaining `?code=` / `#access_token=`.
-  - Donor creates listing -> receiver discovers only approximate pin -> requests claim -> donor approves -> exact address & OTP & counterpart phone unlock only for approved participant -> OTP fails after wrong guesses -> succeeds after receiver confirmation.
-  - Block counterpart -> verify existing chat messages become inaccessible, new chat send fails, phone lookup returns null, and blocked user cannot submit new claims.
-  - Sign out on shared web browser -> verify `@foodshare_listing_draft` in `localStorage` is cleared.
-- [ ] Review whether Git history scrubbing (`git filter-repo`) is required if this repository will ever become public (due to `'FoodShare123!'` in commits `72dbfe2` / `4b0436a`).
+- [x] `npx tsc --noEmit` (`0`), `npm run lint` (`0` errors), `npm test` (`57/57`), `npm audit --json` (`0` high/`0` crit/`5` mod), `npx expo export --platform web` (`0`), and **68/68 live hosted backend E2E assertions** passing against `exxkobaplttxxjoommoo`.
+- [ ] Run interactive browser E2E walkthrough on the live deployed web URL (sign-up verification, password reset URL scrub, listing/map, claim/OTP/chat/block, logout draft clear, account deletion).
+- [ ] Link EAS project (`extra.eas.projectId`), configure Android Upload Keystore + Apple Developer signing credentials, generate production `.aab` / `.ipa` builds, and execute physical device matrix `A-01`..`A-12` and `I-01`..`I-12` ([NATIVE_BUILD_AND_RUNTIME_TESTING.md](./NATIVE_BUILD_AND_RUNTIME_TESTING.md)).
+- [ ] Review Git history scrubbing (`git filter-repo`) if making this repository public (historical commits `72dbfe2` / `4b0436a` previously held `'FoodShare123!'`).

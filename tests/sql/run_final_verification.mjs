@@ -527,7 +527,15 @@ try {
   });
   assert.equal(anonOtp.ok, false);
 
-  // Account deletion blocked when user holds approved claim (donor)
+  // Pre-flight check & account deletion blocked when user holds approved claim (donor)
+  const canDelDonor = await pgrst('/rpc/can_delete_my_account', {
+    method: 'POST',
+    token: donorJwt,
+    body: {},
+  });
+  assert.equal(canDelDonor.ok, true);
+  assert.equal(canDelDonor.json.allowed, false);
+
   const blockedDeleteDonor = await pgrst('/rpc/delete_my_account', {
     method: 'POST',
     token: donorJwt,
@@ -535,7 +543,15 @@ try {
   });
   assert.equal(blockedDeleteDonor.ok, false);
 
-  // Account deletion succeeds cleanly for user without approved claims
+  // Pre-flight check & account deletion succeed cleanly for user without approved claims
+  const canDelStranger = await pgrst('/rpc/can_delete_my_account', {
+    method: 'POST',
+    token: strangerJwt,
+    body: {},
+  });
+  assert.equal(canDelStranger.ok, true);
+  assert.equal(canDelStranger.json.allowed, true);
+
   const unapprovedDeleteRecv = await pgrst('/rpc/delete_my_account', {
     method: 'POST',
     token: strangerJwt,
@@ -543,7 +559,7 @@ try {
   });
   assert.equal(unapprovedDeleteRecv.ok, true);
   assert.equal(unapprovedDeleteRecv.json, true);
-  console.log('   PASS Attack Cases 8-10: error handling, approved-claim deletion guard & self account deletion verified');
+  console.log('   PASS Attack Cases 8-10: error handling, pre-flight & approved-claim deletion guard & self account deletion verified');
 
   console.log('ALL FINAL ADVERSARIAL POSTGRES & POSTGREST CHECKS PASSED.');
 } finally {
