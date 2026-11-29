@@ -77,9 +77,11 @@ const styles = StyleSheet.create({
     borderColor: '#d1d5db',
     borderRadius: 8,
     paddingHorizontal: 12,
+    minWidth: 0,
   },
   input: {
     flex: 1,
+    minWidth: 0,
     paddingVertical: 10,
     fontSize: 15,
     color: '#111827',

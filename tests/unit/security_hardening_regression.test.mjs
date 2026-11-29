@@ -54,14 +54,17 @@ test('F-04: Account enumeration prevented on signup and forgot-password', () => 
   assert.match(forgotSrc, /If an account is associated with/i);
 });
 
-test('F-08: Handover UI removes unverified donor bypass and requires receiver confirmation first', () => {
+test('F-08: Handover UI removes unverified donor bypass, allows OTP entry, and polls active claim status', () => {
   const claimScreenSrc = fs.readFileSync(path.join(root, 'app/claim/[id].tsx'), 'utf8');
   assert.equal(claimScreenSrc.includes('Confirm Handover Directly'), false);
+  assert.equal(claimScreenSrc.includes('editable={Boolean(claim.receiver_confirmed_at)}'), false);
   assert.match(claimScreenSrc, /receiver_confirmed_at/);
+  assert.match(claimScreenSrc, /Confirm Pickup/);
 
   const useClaimsSrc = fs.readFileSync(path.join(root, 'src/features/claims/hooks/useClaims.ts'), 'utf8');
   assert.match(useClaimsSrc, /PUBLIC_CLAIM_COLUMNS/);
   assert.match(useClaimsSrc, /get_claim_handover_otp/);
+  assert.match(useClaimsSrc, /refetchInterval/);
 });
 
 test('F-10 & F-13: Image upload & HTTPS URL validation reject SVG, non-HTTPS, traversal, and oversized files', () => {

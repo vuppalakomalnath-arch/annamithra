@@ -4,7 +4,6 @@ import {
   Text,
   ScrollView,
   StyleSheet,
-  TouchableOpacity,
 } from 'react-native';
 import { useLocalSearchParams, Redirect, router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -34,6 +33,7 @@ export default function ClaimCoordinationScreen() {
 
   const [otpInput, setOtpInput] = useState('');
   const [verifying, setVerifying] = useState(false);
+  const isVerifying = verifying || isConfirmingHandover;
 
   if (!isInitialized) {
     return <LoadingState message="Verifying authentication..." style={{ flex: 1 }} />;
@@ -90,15 +90,8 @@ export default function ClaimCoordinationScreen() {
   };
 
   const handleDonorVerifyOtp = async () => {
-    if (!claim.receiver_confirmed_at) {
-      showAppAlert(
-        'Waiting for Receiver',
-        'The receiver must confirm receipt of the food before you can verify the handover code.'
-      );
-      return;
-    }
-
-    if (!/^\d{6}$/.test(otpInput.trim())) {
+    const trimmedOtp = otpInput.trim();
+    if (!/^\d{6}$/.test(trimmedOtp)) {
       showAppAlert('Code Required', 'Please enter the 6-digit code shown on the receiver’s phone.');
       return;
     }
@@ -108,7 +101,7 @@ export default function ClaimCoordinationScreen() {
       await confirmHandover({
         claimId,
         role: 'donor',
-        otp: otpInput.trim(),
+        otp: trimmedOtp,
       });
       showAppAlert(
         'Handover Successful!',
@@ -290,24 +283,52 @@ export default function ClaimCoordinationScreen() {
               <Text style={styles.otpInstructions}>
                 {claim.receiver_confirmed_at
                   ? 'Receiver confirmed pickup. Enter their 6-digit verification code to complete handover:'
-                  : 'Waiting for the receiver to confirm receipt first. Once they confirm, enter their 6-digit verification code:'}
+                  : 'Ask the receiver to tap "I Have Received This Food", then enter their 6-digit code below to confirm pickup:'}
               </Text>
+
+              <View
+                style={[
+                  styles.receiverStatusBanner,
+                  claim.receiver_confirmed_at
+                    ? styles.receiverStatusReady
+                    : styles.receiverStatusWaiting,
+                ]}
+              >
+                <Ionicons
+                  name={claim.receiver_confirmed_at ? 'checkmark-circle' : 'time-outline'}
+                  size={16}
+                  color={claim.receiver_confirmed_at ? '#15803d' : '#b45309'}
+                />
+                <Text
+                  style={[
+                    styles.receiverStatusText,
+                    claim.receiver_confirmed_at
+                      ? styles.receiverStatusTextReady
+                      : styles.receiverStatusTextWaiting,
+                  ]}
+                >
+                  {claim.receiver_confirmed_at
+                    ? 'Receiver confirmed pickup — ready to verify code'
+                    : 'Waiting for receiver confirmation (auto-refreshing)'}
+                </Text>
+              </View>
 
               <View style={styles.otpInputRow}>
                 <Input
-                  placeholder="Enter 6-digit code"
+                  placeholder="Enter 6-digit OTP"
                   value={otpInput}
-                  onChangeText={setOtpInput}
+                  onChangeText={(text) => setOtpInput(text.replace(/[^0-9]/g, '').slice(0, 6))}
                   keyboardType="numeric"
+                  inputMode="numeric"
                   maxLength={6}
-                  editable={Boolean(claim.receiver_confirmed_at)}
-                  containerStyle={{ flex: 1, marginBottom: 0 }}
+                  editable={!isVerifying}
+                  containerStyle={{ flex: 1, minWidth: 0, marginBottom: 0 }}
                 />
                 <Button
-                  title="Verify OTP"
+                  title="Confirm Pickup"
                   onPress={handleDonorVerifyOtp}
-                  loading={verifying}
-                  disabled={!claim.receiver_confirmed_at || verifying}
+                  loading={isVerifying}
+                  disabled={isVerifying || otpInput.trim().length < 6}
                   style={{ marginLeft: 10 }}
                 />
               </View>
@@ -495,6 +516,35 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     marginTop: 6,
+  },
+  receiverStatusBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    borderRadius: 8,
+    borderWidth: 1,
+    marginBottom: 10,
+  },
+  receiverStatusReady: {
+    backgroundColor: '#f0fdf4',
+    borderColor: '#bbf7d0',
+  },
+  receiverStatusWaiting: {
+    backgroundColor: '#fffbeb',
+    borderColor: '#fde68a',
+  },
+  receiverStatusText: {
+    fontSize: 12,
+    fontWeight: '600',
+    marginLeft: 6,
+    flex: 1,
+  },
+  receiverStatusTextReady: {
+    color: '#15803d',
+  },
+  receiverStatusTextWaiting: {
+    color: '#92400e',
   },
   orDivider: {
     flexDirection: 'row',

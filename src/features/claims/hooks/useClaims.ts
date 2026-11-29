@@ -194,6 +194,8 @@ export const useClaims = () => {
         };
       },
       enabled: !!claimId,
+      refetchInterval: (query) =>
+        query.state.data?.status === 'approved' ? 4000 : false,
     });
 
   // Atomic approval RPC
