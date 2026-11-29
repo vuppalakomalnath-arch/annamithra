@@ -20,6 +20,9 @@ export interface CreateListingPayload {
   images: string[];
 }
 
+const PUBLIC_LISTING_COLUMNS =
+  'id, donor_id, title, description, food_type, total_quantity, available_quantity, reserved_quantity, unit, preparation_time, safe_pickup_deadline, storage_instructions, allergens, approximate_location, address_approx, images, status, created_at, updated_at';
+
 export const useListings = () => {
   const queryClient = useQueryClient();
   const { user } = useAuthStore();
@@ -31,7 +34,7 @@ export const useListings = () => {
         if (!user) return [];
         const { data, error } = await supabase
           .from('food_listings')
-          .select('*')
+          .select(PUBLIC_LISTING_COLUMNS)
           .eq('donor_id', user.id)
           .order('created_at', { ascending: false });
 
@@ -47,7 +50,7 @@ export const useListings = () => {
       queryFn: async () => {
         const { data, error } = await supabase
           .from('food_listings')
-          .select('*, profiles:donor_id(id, full_name, user_type, avatar_url, phone)')
+          .select(`${PUBLIC_LISTING_COLUMNS}, profiles:donor_id(id, full_name, user_type, avatar_url)`)
           .eq('id', id)
           .single();
 
@@ -61,34 +64,22 @@ export const useListings = () => {
     mutationFn: async (payload: CreateListingPayload) => {
       if (!user) throw new Error('You must be signed in to donate food.');
 
-      // In PostGIS geography, WKT is POINT(longitude latitude)
-      const approxPointWkt = `POINT(${payload.longitude} ${payload.latitude})`;
-      const exactPointWkt = `POINT(${payload.longitude} ${payload.latitude})`;
-
-      const { data, error } = await supabase
-        .from('food_listings')
-        .insert({
-          donor_id: user.id,
-          title: payload.title,
-          description: payload.description,
-          food_type: payload.foodType,
-          total_quantity: payload.totalQuantity,
-          available_quantity: payload.totalQuantity,
-          reserved_quantity: 0,
-          unit: payload.unit,
-          preparation_time: payload.preparationTime,
-          safe_pickup_deadline: payload.safePickupDeadline,
-          storage_instructions: payload.storageInstructions,
-          allergens: payload.allergens,
-          address_approx: payload.addressApprox,
-          address_exact: payload.addressExact,
-          approximate_location: approxPointWkt,
-          exact_location: exactPointWkt,
-          images: payload.images,
-          status: 'active',
-        } as any)
-        .select()
-        .single();
+      const { data, error } = await supabase.rpc('create_food_listing', {
+        p_title: payload.title,
+        p_description: payload.description,
+        p_food_type: payload.foodType,
+        p_total_quantity: payload.totalQuantity,
+        p_unit: payload.unit,
+        p_preparation_time: payload.preparationTime,
+        p_safe_pickup_deadline: payload.safePickupDeadline,
+        p_storage_instructions: payload.storageInstructions,
+        p_allergens: payload.allergens,
+        p_address_approx: payload.addressApprox,
+        p_address_exact: payload.addressExact,
+        p_latitude: payload.latitude,
+        p_longitude: payload.longitude,
+        p_images: payload.images,
+      });
 
       if (error) throw error;
       return data;
@@ -101,12 +92,9 @@ export const useListings = () => {
 
   const cancelListingMutation = useMutation({
     mutationFn: async (listingId: string) => {
-      const { data, error } = await supabase
-        .from('food_listings')
-        .update({ status: 'cancelled', updated_at: new Date().toISOString() } as any)
-        .eq('id', listingId)
-        .select()
-        .single();
+      const { data, error } = await supabase.rpc('cancel_food_listing', {
+        p_listing_id: listingId,
+      });
 
       if (error) throw error;
       return data;

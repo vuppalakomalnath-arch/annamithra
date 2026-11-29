@@ -28,3 +28,6 @@ Thumbs.db
 # Supabase local generated
 supabase/.temp/
 supabase/.branches/
+
+# Local project status report
+PROJECT_STATUS_REPORT.md

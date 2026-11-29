@@ -20,7 +20,15 @@ export default function AuthLayout() {
         options={{ title: 'Create Account', headerBackVisible: true }}
       />
       <Stack.Screen
+        name="verify-email"
+        options={{ title: 'Verify Your Email', headerBackVisible: false }}
+      />
+      <Stack.Screen
         name="forgot-password"
+        options={{ title: 'Forgot Password', headerBackVisible: true }}
+      />
+      <Stack.Screen
+        name="reset-password"
         options={{ title: 'Reset Password', headerBackVisible: true }}
       />
     </Stack>

@@ -6,13 +6,14 @@ import {
   StyleSheet,
   TouchableOpacity,
   RefreshControl,
-  Alert,
 } from 'react-native';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useClaims } from '../../src/features/claims/hooks/useClaims';
 import { useListings } from '../../src/features/listings/hooks/useListings';
 import { useAuth } from '../../src/features/auth/hooks/useAuth';
+import { showAppAlert } from '../../src/utils/appAlert';
+import { toSafeErrorMessage } from '../../src/utils/safeError';
 import { ClaimCard } from '../../src/features/claims/components/ClaimCard';
 import { ListingCard } from '../../src/features/listings/components/ListingCard';
 import { Button } from '../../src/components/ui/Button';
@@ -56,14 +57,14 @@ export default function ActivityScreen() {
   const handleApprove = async (claimId: string) => {
     try {
       await approveClaim(claimId);
-      Alert.alert('Claim Approved', 'Quantity has been reserved atomically. The receiver has been given pickup instructions.');
+      showAppAlert('Claim Approved', 'Quantity has been reserved atomically. The receiver has been given pickup instructions.');
     } catch (e: any) {
-      Alert.alert('Approval Error', e.message || 'Could not approve claim.');
+      showAppAlert('Approval Error', toSafeErrorMessage(e, 'Could not approve claim.'));
     }
   };
 
   const handleReject = async (claimId: string) => {
-    Alert.alert('Decline Request', 'Are you sure you want to decline this food request?', [
+    showAppAlert('Decline Request', 'Are you sure you want to decline this food request?', [
       { text: 'Cancel', style: 'cancel' },
       {
         text: 'Decline',
@@ -72,7 +73,7 @@ export default function ActivityScreen() {
           try {
             await rejectClaim({ claimId });
           } catch (e: any) {
-            Alert.alert('Error', e.message);
+            showAppAlert('Error', toSafeErrorMessage(e, 'Could not decline request.'));
           }
         },
       },
@@ -80,7 +81,7 @@ export default function ActivityScreen() {
   };
 
   const handleCancelClaim = async (claimId: string) => {
-    Alert.alert('Cancel Request', 'Are you sure you want to cancel your food claim?', [
+    showAppAlert('Cancel Request', 'Are you sure you want to cancel your food claim?', [
       { text: 'No', style: 'cancel' },
       {
         text: 'Yes, Cancel',
@@ -89,7 +90,7 @@ export default function ActivityScreen() {
           try {
             await cancelClaim(claimId);
           } catch (e: any) {
-            Alert.alert('Error', e.message);
+            showAppAlert('Error', toSafeErrorMessage(e, 'Could not cancel request.'));
           }
         },
       },
@@ -222,7 +223,7 @@ export default function ActivityScreen() {
               <Ionicons name="basket-outline" size={48} color="#9ca3af" />
               <Text style={styles.emptyTitle}>No Outgoing Claims</Text>
               <Text style={styles.emptySubtitle}>
-                You haven't requested any food yet. Explore nearby surplus meals in the Discover tab.
+                You haven&apos;t requested any food yet. Explore nearby surplus meals in the Discover tab.
               </Text>
               <Button
                 title="Discover Food"

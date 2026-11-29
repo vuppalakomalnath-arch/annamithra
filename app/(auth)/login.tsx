@@ -1,32 +1,45 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   View,
   Text,
   ScrollView,
   StyleSheet,
   TouchableOpacity,
-  Alert,
 } from 'react-native';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { Input } from '../../src/components/ui/Input';
 import { Button } from '../../src/components/ui/Button';
 import { ConfigBanner } from '../../src/components/ui/ConfigBanner';
 import { useAuth } from '../../src/features/auth/hooks/useAuth';
 import { isSupabaseConfigured, getSupabaseConfigError } from '../../src/lib/supabase';
 import { signInSchema } from '../../src/features/auth/schemas/authSchemas';
+import {
+  formatAuthErrorMessage,
+  isUnconfirmedEmailError,
+} from '../../src/features/auth/utils/authRedirect';
+import { showAppAlert } from '../../src/utils/appAlert';
 
 export default function LoginScreen() {
-  const { signIn } = useAuth();
-  const [email, setEmail] = useState('');
+  const { email: paramEmail } = useLocalSearchParams<{ email?: string }>();
+  const { signIn, isLoggedIn, pendingRecovery, verificationError } = useAuth();
+  const [email, setEmail] = useState(paramEmail || '');
   const [password, setPassword] = useState('');
   const [errors, setErrors] = useState<{ email?: string; password?: string }>({});
+  const [unconfirmedEmail, setUnconfirmedEmail] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    if (isLoggedIn && !pendingRecovery) {
+      router.replace('/(tabs)');
+    }
+  }, [isLoggedIn, pendingRecovery]);
 
   const handleSignIn = async () => {
     setErrors({});
+    setUnconfirmedEmail(null);
 
     if (!isSupabaseConfigured()) {
-      Alert.alert(
+      showAppAlert(
         'Configuration Required',
         getSupabaseConfigError() || 'Please configure your Supabase credentials in .env.'
       );
@@ -36,7 +49,7 @@ export default function LoginScreen() {
     const validation = signInSchema.safeParse({ email, password });
     if (!validation.success) {
       const fieldErrors: { [key: string]: string } = {};
-      validation.error.errors.forEach((err) => {
+      validation.error.issues.forEach((err) => {
         if (err.path[0]) fieldErrors[err.path[0].toString()] = err.message;
       });
       setErrors(fieldErrors);
@@ -48,15 +61,27 @@ export default function LoginScreen() {
       await signIn({ email, password });
       router.replace('/(tabs)');
     } catch (err: any) {
-      Alert.alert('Sign In Failed', err.message || 'Please check your credentials.');
+      const message = formatAuthErrorMessage(err);
+      if (isUnconfirmedEmailError(err)) {
+        const cleanEmail = email.trim();
+        setUnconfirmedEmail(cleanEmail);
+        showAppAlert('Email Verification Required', message, [
+          {
+            text: 'Verify / Resend Email',
+            onPress: () =>
+              router.push({
+                pathname: '/(auth)/verify-email',
+                params: { email: cleanEmail },
+              }),
+          },
+          { text: 'OK', style: 'cancel' },
+        ]);
+      } else {
+        showAppAlert('Sign In Failed', message);
+      }
     } finally {
       setLoading(false);
     }
-  };
-
-  const fillQuickAccount = (demoEmail: string) => {
-    setEmail(demoEmail);
-    setPassword('FoodShare123!');
   };
 
   return (
@@ -67,6 +92,34 @@ export default function LoginScreen() {
       </View>
 
       <ConfigBanner />
+
+      {!unconfirmedEmail && verificationError && (
+        <View style={styles.unconfirmedBox}>
+          <Text style={styles.unconfirmedTitle}>Verification Required</Text>
+          <Text style={styles.unconfirmedText}>{verificationError}</Text>
+        </View>
+      )}
+
+      {unconfirmedEmail && (
+        <View style={styles.unconfirmedBox}>
+          <Text style={styles.unconfirmedTitle}>Email Not Verified Yet</Text>
+          <Text style={styles.unconfirmedText}>
+            Please verify {unconfirmedEmail} before signing in.
+          </Text>
+          <Button
+            title="Verify / Resend Confirmation Email"
+            variant="outline"
+            size="sm"
+            onPress={() =>
+              router.push({
+                pathname: '/(auth)/verify-email',
+                params: { email: unconfirmedEmail },
+              })
+            }
+            style={{ marginTop: 10 }}
+          />
+        </View>
+      )}
 
       <View style={styles.form}>
         <Input
@@ -95,31 +148,13 @@ export default function LoginScreen() {
           style={styles.button}
         />
 
-        <View style={styles.testAccountBox}>
-          <Text style={styles.testAccountTitle}>Quick Test Credentials:</Text>
-          <View style={styles.testBtnRow}>
-            <TouchableOpacity
-              onPress={() => fillQuickAccount('donor@foodshare.local')}
-              style={styles.chip}
-            >
-              <Text style={styles.chipText}>Fill Donor</Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              onPress={() => fillQuickAccount('receiver@foodshare.local')}
-              style={styles.chip}
-            >
-              <Text style={styles.chipText}>Fill Receiver</Text>
-            </TouchableOpacity>
-          </View>
-        </View>
-
         <View style={styles.links}>
           <TouchableOpacity onPress={() => router.push('/(auth)/forgot-password')}>
             <Text style={styles.linkText}>Forgot password?</Text>
           </TouchableOpacity>
 
           <View style={styles.signupPrompt}>
-            <Text style={styles.normalText}>Don't have an account? </Text>
+            <Text style={styles.normalText}>Don&apos;t have an account? </Text>
             <TouchableOpacity onPress={() => router.push('/(auth)/register')}>
               <Text style={[styles.linkText, { fontWeight: '700' }]}>Sign Up</Text>
             </TouchableOpacity>
@@ -150,40 +185,29 @@ const styles = StyleSheet.create({
     color: '#6b7280',
     marginTop: 6,
   },
+  unconfirmedBox: {
+    backgroundColor: '#fffbeb',
+    borderWidth: 1,
+    borderColor: '#fde68a',
+    borderRadius: 10,
+    padding: 14,
+    marginBottom: 16,
+  },
+  unconfirmedTitle: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#92400e',
+  },
+  unconfirmedText: {
+    fontSize: 12,
+    color: '#b45309',
+    marginTop: 4,
+  },
   form: {
     width: '100%',
   },
   button: {
     marginTop: 10,
-  },
-  testAccountBox: {
-    marginTop: 24,
-    padding: 14,
-    backgroundColor: '#f3f4f6',
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: '#e5e7eb',
-  },
-  testAccountTitle: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: '#374151',
-    marginBottom: 8,
-  },
-  testBtnRow: {
-    flexDirection: 'row',
-    gap: 10,
-  },
-  chip: {
-    paddingVertical: 6,
-    paddingHorizontal: 12,
-    backgroundColor: '#e5e7eb',
-    borderRadius: 6,
-  },
-  chipText: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: '#1f2937',
   },
   links: {
     marginTop: 24,

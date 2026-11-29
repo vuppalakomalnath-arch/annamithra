@@ -30,10 +30,11 @@ export default function MessagesScreen() {
         .from('claims')
         .select(`
           id,
+          receiver_id,
           status,
           created_at,
           updated_at,
-          food_listings!inner(
+          food_listings(
             id,
             title,
             donor_id,
@@ -55,7 +56,6 @@ export default function MessagesScreen() {
             sender_id
           )
         `)
-        .or(`receiver_id.eq.${user.id},food_listings.donor_id.eq.${user.id}`)
         .order('updated_at', { ascending: false });
 
       if (error) {
@@ -63,7 +63,11 @@ export default function MessagesScreen() {
         throw error;
       }
 
-      return (data || []) as any[];
+      return ((data || []) as any[]).filter(
+        (item) =>
+          item.food_listings &&
+          (item.receiver_id === user.id || item.food_listings.donor_id === user.id)
+      );
     },
     enabled: !!user,
   });

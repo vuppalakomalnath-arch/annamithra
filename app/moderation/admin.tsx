@@ -4,21 +4,36 @@ import {
   Text,
   FlatList,
   StyleSheet,
-  Alert,
 } from 'react-native';
-import { router } from 'expo-router';
+import { Redirect, router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useModeration } from '../../src/features/moderation/hooks/useModeration';
 import { useAuth } from '../../src/features/auth/hooks/useAuth';
+import { getProtectedRedirectHref } from '../../src/features/auth/utils/authVerification';
+import { showAppAlert } from '../../src/utils/appAlert';
+import { toSafeErrorMessage } from '../../src/utils/safeError';
 import { Card } from '../../src/components/ui/Card';
 import { Badge } from '../../src/components/ui/Badge';
 import { Button } from '../../src/components/ui/Button';
 import { LoadingState } from '../../src/components/ui/LoadingState';
 
 export default function AdminModerationScreen() {
-  const { profile } = useAuth();
+  const { profile, isInitialized, isLoggedIn, verificationStatus, pendingRecovery } = useAuth();
   const { useAdminReports, resolveReport } = useModeration();
   const { data: reports = [], isLoading, refetch } = useAdminReports();
+
+  if (!isInitialized) {
+    return <LoadingState message="Verifying authentication..." style={{ flex: 1 }} />;
+  }
+
+  const redirectHref = getProtectedRedirectHref(
+    isLoggedIn,
+    verificationStatus,
+    pendingRecovery
+  );
+  if (redirectHref) {
+    return <Redirect href={redirectHref} />;
+  }
 
   if (!profile?.is_admin) {
     return (
@@ -36,10 +51,10 @@ export default function AdminModerationScreen() {
   const handleAction = async (reportId: string, status: 'resolved' | 'dismissed') => {
     try {
       await resolveReport({ reportId, status });
-      Alert.alert('Report Updated', `Report marked as ${status}.`);
+      showAppAlert('Report Updated', `Report marked as ${status}.`);
       refetch();
     } catch (e: any) {
-      Alert.alert('Error', e.message);
+      showAppAlert('Error', toSafeErrorMessage(e, 'Could not update safety report.'));
     }
   };
 
@@ -88,7 +103,7 @@ export default function AdminModerationScreen() {
               <Text style={styles.reasonText}>{item.reason}</Text>
 
               {item.details && (
-                <Text style={styles.detailsText}>"{item.details}"</Text>
+                <Text style={styles.detailsText}>&quot;{item.details}&quot;</Text>
               )}
 
               <View style={styles.metaBox}>

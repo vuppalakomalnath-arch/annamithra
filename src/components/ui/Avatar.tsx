@@ -1,5 +1,6 @@
 import React from 'react';
 import { View, Text, Image, StyleSheet } from 'react-native';
+import { useResolvedStorageUrl } from '../../lib/storageUrls';
 
 interface AvatarProps {
   url?: string | null;
@@ -8,6 +9,7 @@ interface AvatarProps {
 }
 
 export const Avatar: React.FC<AvatarProps> = ({ url, name = 'User', size = 44 }) => {
+  const resolvedUrl = useResolvedStorageUrl(url);
   const getInitials = (text: string) => {
     const parts = text.trim().split(' ');
     if (parts.length >= 2) {
@@ -22,10 +24,10 @@ export const Avatar: React.FC<AvatarProps> = ({ url, name = 'User', size = 44 })
     borderRadius: size / 2,
   };
 
-  if (url) {
+  if (resolvedUrl) {
     return (
       <Image
-        source={{ uri: url }}
+        source={{ uri: resolvedUrl }}
         style={[styles.image, containerStyle]}
         resizeMode="cover"
       />

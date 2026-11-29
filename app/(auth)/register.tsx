@@ -5,7 +5,6 @@ import {
   ScrollView,
   StyleSheet,
   TouchableOpacity,
-  Alert,
 } from 'react-native';
 import { router } from 'expo-router';
 import { Input } from '../../src/components/ui/Input';
@@ -14,6 +13,8 @@ import { ConfigBanner } from '../../src/components/ui/ConfigBanner';
 import { useAuth } from '../../src/features/auth/hooks/useAuth';
 import { isSupabaseConfigured, getSupabaseConfigError } from '../../src/lib/supabase';
 import { signUpSchema } from '../../src/features/auth/schemas/authSchemas';
+import { formatAuthErrorMessage } from '../../src/features/auth/utils/authRedirect';
+import { showAppAlert } from '../../src/utils/appAlert';
 import { UserType } from '../../src/types/models';
 
 const USER_TYPES: { label: string; value: UserType; description: string }[] = [
@@ -37,7 +38,7 @@ export default function RegisterScreen() {
     setErrors({});
 
     if (!isSupabaseConfigured()) {
-      Alert.alert(
+      showAppAlert(
         'Configuration Required',
         getSupabaseConfigError() || 'Please configure your Supabase credentials in .env.'
       );
@@ -54,7 +55,7 @@ export default function RegisterScreen() {
 
     if (!validation.success) {
       const fieldErrors: { [key: string]: string } = {};
-      validation.error.errors.forEach((err) => {
+      validation.error.issues.forEach((err) => {
         if (err.path[0]) fieldErrors[err.path[0].toString()] = err.message;
       });
       setErrors(fieldErrors);
@@ -63,20 +64,29 @@ export default function RegisterScreen() {
 
     try {
       setLoading(true);
-      await signUp({
+      const result = await signUp({
         fullName,
         email,
         password,
         userType,
         phone,
       });
-      Alert.alert(
+
+      if (result.isExistingUnconfirmedOrDuplicate || result.needsEmailVerification) {
+        router.replace({
+          pathname: '/(auth)/verify-email',
+          params: { email: email.trim(), justSignedUp: '1' },
+        });
+        return;
+      }
+
+      showAppAlert(
         'Account Created',
         'Your profile has been created! You can now start sharing or claiming food.',
         [{ text: 'Continue', onPress: () => router.replace('/(tabs)') }]
       );
     } catch (err: any) {
-      Alert.alert('Registration Failed', err.message || 'Could not complete registration.');
+      showAppAlert('Registration Failed', formatAuthErrorMessage(err));
     } finally {
       setLoading(false);
     }

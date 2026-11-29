@@ -5,12 +5,12 @@ import {
   ScrollView,
   StyleSheet,
   TouchableOpacity,
-  Alert,
 } from 'react-native';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '../../src/features/auth/hooks/useAuth';
-import { isSupabaseConfigured, getSupabaseConfigError } from '../../src/lib/supabase';
+import { showAppAlert } from '../../src/utils/appAlert';
+import { toSafeErrorMessage } from '../../src/utils/safeError';
 import { ConfigBanner } from '../../src/components/ui/ConfigBanner';
 import { Avatar } from '../../src/components/ui/Avatar';
 import { Badge } from '../../src/components/ui/Badge';
@@ -28,13 +28,14 @@ const USER_TYPES: { label: string; value: UserType }[] = [
 ];
 
 export default function ProfileScreen() {
-  const { profile, user, isLoggedIn, signOut, updateProfile, signIn } = useAuth();
+  const { profile, user, isLoggedIn, isEmailVerified, signOut, updateProfile, deleteAccount } = useAuth();
   const [editModalVisible, setEditModalVisible] = useState(false);
   const [fullName, setFullName] = useState(profile?.full_name || '');
   const [userType, setUserType] = useState<UserType>(profile?.user_type || 'individual');
   const [bio, setBio] = useState(profile?.bio || '');
   const [phone, setPhone] = useState(profile?.phone || '');
   const [saving, setSaving] = useState(false);
+  const [deleting, setDeleting] = useState(false);
 
   const openEditModal = () => {
     if (profile) {
@@ -56,41 +57,89 @@ export default function ProfileScreen() {
         phone,
       });
       setEditModalVisible(false);
-      Alert.alert('Success', 'Profile updated successfully.');
+      showAppAlert('Success', 'Profile updated successfully.');
     } catch (err: any) {
-      Alert.alert('Error', err.message || 'Could not update profile.');
+      showAppAlert('Error', toSafeErrorMessage(err, 'Could not update profile.'));
     } finally {
       setSaving(false);
     }
   };
 
   const handleSignOut = async () => {
-    Alert.alert('Sign Out', 'Are you sure you want to sign out?', [
+    showAppAlert('Sign Out', 'Are you sure you want to sign out?', [
       { text: 'Cancel', style: 'cancel' },
-      { text: 'Sign Out', style: 'destructive', onPress: () => signOut() },
+      {
+        text: 'Sign Out',
+        style: 'destructive',
+        onPress: async () => {
+          await signOut();
+          router.replace('/(auth)/login');
+        },
+      },
     ]);
   };
 
-  const handleQuickSwitch = async (email: string) => {
-    if (!isSupabaseConfigured()) {
-      Alert.alert(
-        'Configuration Required',
-        getSupabaseConfigError() || 'Please configure your Supabase credentials in .env.'
-      );
-      return;
-    }
-
-    try {
-      await signOut();
-      await signIn({ email, password: 'FoodShare123!' });
-      Alert.alert('Switched', `Now logged in as ${email}`);
-    } catch (err: any) {
-      Alert.alert(
-        'Switch Failed',
-        `${err.message}\n\nNote: If this account does not exist in your Supabase project yet, please create it once via "Create an Account" with password "FoodShare123!".`
-      );
-    }
+  const handleDeleteAccount = () => {
+    showAppAlert(
+      'Delete Account',
+      'This permanently deletes your account, active listings, messages, and profile data. Active approved claims must be completed or cancelled first.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Delete Permanently',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              setDeleting(true);
+              await deleteAccount();
+              showAppAlert('Account Deleted', 'Your account and personal data have been permanently deleted.');
+              router.replace('/(auth)/login');
+            } catch (err: any) {
+              showAppAlert(
+                'Unable to Delete Account',
+                toSafeErrorMessage(err, 'Could not delete your account right now.')
+              );
+            } finally {
+              setDeleting(false);
+            }
+          },
+        },
+      ]
+    );
   };
+
+  if (user && !isEmailVerified) {
+    return (
+      <View style={styles.emptyContainer}>
+        <Ionicons name="mail-unread-outline" size={72} color="#16a34a" />
+        <Text style={styles.emptyTitle}>Verify Your Email</Text>
+        <Text style={styles.emptyText}>
+          Please confirm {user.email} using the verification link sent to your inbox before accessing your account.
+        </Text>
+        <View style={styles.authButtons}>
+          <Button
+            title="Verify / Resend Email"
+            onPress={() =>
+              router.push({
+                pathname: '/(auth)/verify-email',
+                params: user.email ? { email: user.email } : undefined,
+              })
+            }
+            style={styles.signInBtn}
+          />
+          <Button
+            title="Sign Out"
+            variant="outline"
+            onPress={async () => {
+              await signOut();
+              router.replace('/(auth)/login');
+            }}
+            style={styles.registerBtn}
+          />
+        </View>
+      </View>
+    );
+  }
 
   if (!isLoggedIn) {
     return (
@@ -157,29 +206,6 @@ export default function ProfileScreen() {
         />
       </Card>
 
-      <Text style={styles.sectionHeader}>Quick Testing Switcher</Text>
-      <Card>
-        <Text style={styles.switchHelp}>
-          Instantly switch personas to test donor/receiver interaction flows:
-        </Text>
-        <View style={styles.switchRow}>
-          <Button
-            title="Switch to Donor"
-            variant="secondary"
-            size="sm"
-            onPress={() => handleQuickSwitch('donor@foodshare.local')}
-            style={styles.switchBtn}
-          />
-          <Button
-            title="Switch to Receiver"
-            variant="outline"
-            size="sm"
-            onPress={() => handleQuickSwitch('receiver@foodshare.local')}
-            style={styles.switchBtn}
-          />
-        </View>
-      </Card>
-
       {profile?.is_admin && (
         <Card style={styles.adminCard}>
           <View style={styles.adminRow}>
@@ -200,9 +226,17 @@ export default function ProfileScreen() {
 
       <Button
         title="Sign Out"
-        variant="danger"
+        variant="outline"
         onPress={handleSignOut}
         style={styles.signOutBtn}
+      />
+
+      <Button
+        title="Delete Account"
+        variant="danger"
+        onPress={handleDeleteAccount}
+        loading={deleting}
+        style={styles.deleteAccountBtn}
       />
 
       {/* Edit Profile Modal */}
@@ -349,25 +383,6 @@ const styles = StyleSheet.create({
   editBtn: {
     marginTop: 16,
   },
-  sectionHeader: {
-    fontSize: 15,
-    fontWeight: '700',
-    color: '#374151',
-    marginTop: 12,
-    marginBottom: 8,
-  },
-  switchHelp: {
-    fontSize: 13,
-    color: '#6b7280',
-    marginBottom: 12,
-  },
-  switchRow: {
-    flexDirection: 'row',
-    gap: 10,
-  },
-  switchBtn: {
-    flex: 1,
-  },
   adminCard: {
     borderLeftWidth: 4,
     borderLeftColor: '#16a34a',
@@ -393,6 +408,9 @@ const styles = StyleSheet.create({
   },
   signOutBtn: {
     marginTop: 16,
+  },
+  deleteAccountBtn: {
+    marginTop: 12,
     marginBottom: 32,
   },
   modalFieldLabel: {

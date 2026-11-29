@@ -5,12 +5,14 @@ import {
   ScrollView,
   StyleSheet,
   TouchableOpacity,
-  Alert,
 } from 'react-native';
-import { useLocalSearchParams, router } from 'expo-router';
+import { useLocalSearchParams, Redirect, router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useClaims } from '../../src/features/claims/hooks/useClaims';
 import { useAuth } from '../../src/features/auth/hooks/useAuth';
+import { getProtectedRedirectHref } from '../../src/features/auth/utils/authVerification';
+import { showAppAlert } from '../../src/utils/appAlert';
+import { toSafeErrorMessage } from '../../src/utils/safeError';
 import { Card } from '../../src/components/ui/Card';
 import { Badge } from '../../src/components/ui/Badge';
 import { Button } from '../../src/components/ui/Button';
@@ -20,7 +22,7 @@ import { LoadingState } from '../../src/components/ui/LoadingState';
 
 export default function ClaimCoordinationScreen() {
   const { id: claimId } = useLocalSearchParams<{ id: string }>();
-  const { user } = useAuth();
+  const { user, isInitialized, isLoggedIn, verificationStatus, pendingRecovery } = useAuth();
   const {
     useClaimDetails,
     confirmHandover,
@@ -32,6 +34,19 @@ export default function ClaimCoordinationScreen() {
 
   const [otpInput, setOtpInput] = useState('');
   const [verifying, setVerifying] = useState(false);
+
+  if (!isInitialized) {
+    return <LoadingState message="Verifying authentication..." style={{ flex: 1 }} />;
+  }
+
+  const redirectHref = getProtectedRedirectHref(
+    isLoggedIn,
+    verificationStatus,
+    pendingRecovery
+  );
+  if (redirectHref) {
+    return <Redirect href={redirectHref} />;
+  }
 
   if (isLoading) {
     return <LoadingState message="Loading handover coordination details..." style={{ flex: 1 }} />;
@@ -62,21 +77,29 @@ export default function ClaimCoordinationScreen() {
     try {
       setVerifying(true);
       await confirmHandover({ claimId, role: 'receiver' });
-      Alert.alert(
+      showAppAlert(
         'Handover Confirmed',
         'You have confirmed pickup. Once the donor also confirms or enters your code, the handover is finalized.'
       );
       refetch();
     } catch (e: any) {
-      Alert.alert('Error', e.message || 'Could not record confirmation.');
+      showAppAlert('Error', toSafeErrorMessage(e, 'Could not record confirmation.'));
     } finally {
       setVerifying(false);
     }
   };
 
   const handleDonorVerifyOtp = async () => {
-    if (!otpInput.trim()) {
-      Alert.alert('Code Required', 'Please enter the 6-digit code shown on the receiver’s phone.');
+    if (!claim.receiver_confirmed_at) {
+      showAppAlert(
+        'Waiting for Receiver',
+        'The receiver must confirm receipt of the food before you can verify the handover code.'
+      );
+      return;
+    }
+
+    if (!/^\d{6}$/.test(otpInput.trim())) {
+      showAppAlert('Code Required', 'Please enter the 6-digit code shown on the receiver’s phone.');
       return;
     }
 
@@ -87,36 +110,21 @@ export default function ClaimCoordinationScreen() {
         role: 'donor',
         otp: otpInput.trim(),
       });
-      Alert.alert(
+      showAppAlert(
         'Handover Successful!',
         'Verification code confirmed. The handover is complete and inventory has been deducted.'
       );
       refetch();
     } catch (e: any) {
-      Alert.alert('Verification Failed', e.message || 'Invalid handover code.');
-    } finally {
-      setVerifying(false);
-    }
-  };
-
-  const handleDonorDirectConfirm = async () => {
-    try {
-      setVerifying(true);
-      await confirmHandover({ claimId, role: 'donor' });
-      Alert.alert(
-        'Confirmation Recorded',
-        'You have confirmed giving the food to the receiver.'
-      );
+      showAppAlert('Verification Failed', toSafeErrorMessage(e, 'Invalid handover code.'));
       refetch();
-    } catch (e: any) {
-      Alert.alert('Error', e.message);
     } finally {
       setVerifying(false);
     }
   };
 
   const handleCancel = async () => {
-    Alert.alert('Cancel Claim', 'Are you sure you want to cancel this food request?', [
+    showAppAlert('Cancel Claim', 'Are you sure you want to cancel this food request?', [
       { text: 'No', style: 'cancel' },
       {
         text: 'Yes, Cancel',
@@ -124,10 +132,10 @@ export default function ClaimCoordinationScreen() {
         onPress: async () => {
           try {
             await cancelClaim(claimId);
-            Alert.alert('Cancelled', 'Your request has been cancelled.');
+            showAppAlert('Cancelled', 'Your request has been cancelled.');
             router.back();
           } catch (e: any) {
-            Alert.alert('Error', e.message);
+            showAppAlert('Error', toSafeErrorMessage(e, 'Could not cancel request.'));
           }
         },
       },
@@ -280,7 +288,9 @@ export default function ClaimCoordinationScreen() {
           {isDonor && (
             <View style={styles.donorVerifyBox}>
               <Text style={styles.otpInstructions}>
-                Ask the receiver for their 6-digit verification code, or confirm directly:
+                {claim.receiver_confirmed_at
+                  ? 'Receiver confirmed pickup. Enter their 6-digit verification code to complete handover:'
+                  : 'Waiting for the receiver to confirm receipt first. Once they confirm, enter their 6-digit verification code:'}
               </Text>
 
               <View style={styles.otpInputRow}>
@@ -290,33 +300,17 @@ export default function ClaimCoordinationScreen() {
                   onChangeText={setOtpInput}
                   keyboardType="numeric"
                   maxLength={6}
+                  editable={Boolean(claim.receiver_confirmed_at)}
                   containerStyle={{ flex: 1, marginBottom: 0 }}
                 />
                 <Button
                   title="Verify OTP"
                   onPress={handleDonorVerifyOtp}
                   loading={verifying}
+                  disabled={!claim.receiver_confirmed_at || verifying}
                   style={{ marginLeft: 10 }}
                 />
               </View>
-
-              <View style={styles.orDivider}>
-                <View style={styles.dividerLine} />
-                <Text style={styles.orText}>OR</Text>
-                <View style={styles.dividerLine} />
-              </View>
-
-              <Button
-                title={
-                  claim.donor_confirmed_at
-                    ? '✓ You Confirmed Handover'
-                    : 'Confirm Handover Directly'
-                }
-                variant={claim.donor_confirmed_at ? 'secondary' : 'outline'}
-                onPress={handleDonorDirectConfirm}
-                loading={verifying}
-                disabled={!!claim.donor_confirmed_at}
-              />
             </View>
           )}
         </Card>

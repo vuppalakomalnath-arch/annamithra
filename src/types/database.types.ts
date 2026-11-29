@@ -61,9 +61,7 @@ export interface Database {
           storage_instructions: string
           allergens: string[]
           approximate_location: unknown
-          exact_location: unknown
           address_approx: string
-          address_exact: string
           images: string[]
           status: 'active' | 'fully_claimed' | 'expired' | 'cancelled'
           created_at: string
@@ -84,9 +82,7 @@ export interface Database {
           storage_instructions: string
           allergens?: string[]
           approximate_location: unknown
-          exact_location: unknown
           address_approx: string
-          address_exact: string
           images?: string[]
           status?: 'active' | 'fully_claimed' | 'expired' | 'cancelled'
           created_at?: string
@@ -107,11 +103,35 @@ export interface Database {
           storage_instructions?: string
           allergens?: string[]
           approximate_location?: unknown
-          exact_location?: unknown
           address_approx?: string
-          address_exact?: string
           images?: string[]
           status?: 'active' | 'fully_claimed' | 'expired' | 'cancelled'
+          created_at?: string
+          updated_at?: string
+        }
+      }
+      food_listing_private_locations: {
+        Row: {
+          listing_id: string
+          donor_id: string
+          address_exact: string
+          exact_location: unknown
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          listing_id: string
+          donor_id: string
+          address_exact: string
+          exact_location: unknown
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          listing_id?: string
+          donor_id?: string
+          address_exact?: string
+          exact_location?: unknown
           created_at?: string
           updated_at?: string
         }
@@ -123,7 +143,10 @@ export interface Database {
           receiver_id: string
           requested_quantity: number
           status: 'pending' | 'approved' | 'rejected' | 'cancelled' | 'completed' | 'expired'
-          handover_otp: string | null
+          handover_otp?: string | null
+          handover_otp_expires_at: string | null
+          handover_otp_attempts: number
+          handover_otp_locked_until: string | null
           donor_confirmed_at: string | null
           receiver_confirmed_at: string | null
           notes: string | null
@@ -137,6 +160,9 @@ export interface Database {
           requested_quantity: number
           status?: 'pending' | 'approved' | 'rejected' | 'cancelled' | 'completed' | 'expired'
           handover_otp?: string | null
+          handover_otp_expires_at?: string | null
+          handover_otp_attempts?: number
+          handover_otp_locked_until?: string | null
           donor_confirmed_at?: string | null
           receiver_confirmed_at?: string | null
           notes?: string | null
@@ -150,6 +176,9 @@ export interface Database {
           requested_quantity?: number
           status?: 'pending' | 'approved' | 'rejected' | 'cancelled' | 'completed' | 'expired'
           handover_otp?: string | null
+          handover_otp_expires_at?: string | null
+          handover_otp_attempts?: number
+          handover_otp_locked_until?: string | null
           donor_confirmed_at?: string | null
           receiver_confirmed_at?: string | null
           notes?: string | null
@@ -221,6 +250,8 @@ export interface Database {
           reason: string
           details: string | null
           status: 'pending' | 'resolved' | 'dismissed'
+          resolved_by: string | null
+          resolved_at: string | null
           created_at: string
         }
         Insert: {
@@ -231,6 +262,8 @@ export interface Database {
           reason: string
           details?: string | null
           status?: 'pending' | 'resolved' | 'dismissed'
+          resolved_by?: string | null
+          resolved_at?: string | null
           created_at?: string
         }
         Update: {
@@ -241,6 +274,8 @@ export interface Database {
           reason?: string
           details?: string | null
           status?: 'pending' | 'resolved' | 'dismissed'
+          resolved_by?: string | null
+          resolved_at?: string | null
           created_at?: string
         }
       }
@@ -347,6 +382,62 @@ export interface Database {
           receiver_confirmed: boolean
           is_completed: boolean
         }
+      }
+      create_food_listing: {
+        Args: {
+          p_title: string
+          p_description: string
+          p_food_type: string
+          p_total_quantity: number
+          p_unit: string
+          p_preparation_time: string
+          p_safe_pickup_deadline: string
+          p_storage_instructions: string
+          p_allergens: string[]
+          p_address_approx: string
+          p_address_exact: string
+          p_latitude: number
+          p_longitude: number
+          p_images?: string[]
+        }
+        Returns: Json
+      }
+      cancel_food_listing: {
+        Args: {
+          p_listing_id: string
+        }
+        Returns: Json
+      }
+      get_claim_handover_otp: {
+        Args: {
+          p_claim_id: string
+        }
+        Returns: string | null
+      }
+      get_my_private_profile: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          id: string
+          is_admin: boolean
+          phone: string | null
+        }[]
+      }
+      get_claim_counterpart_phone: {
+        Args: {
+          p_claim_id: string
+        }
+        Returns: string | null
+      }
+      resolve_safety_report: {
+        Args: {
+          p_report_id: string
+          p_status: 'resolved' | 'dismissed'
+        }
+        Returns: Json
+      }
+      delete_my_account: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
       }
     }
   }

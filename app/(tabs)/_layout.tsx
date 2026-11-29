@@ -1,8 +1,31 @@
 import React from 'react';
-import { Tabs } from 'expo-router';
+import { Redirect, Tabs } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
+import { useAuth } from '../../src/features/auth/hooks/useAuth';
+import { getProtectedRedirectHref } from '../../src/features/auth/utils/authVerification';
+import { LoadingState } from '../../src/components/ui/LoadingState';
 
 export default function TabLayout() {
+  const { isInitialized, isLoggedIn, verificationStatus, pendingRecovery } = useAuth();
+
+  if (!isInitialized) {
+    return (
+      <LoadingState
+        message="Verifying authentication..."
+        style={{ flex: 1, backgroundColor: '#ffffff' }}
+      />
+    );
+  }
+
+  const redirectHref = getProtectedRedirectHref(
+    isLoggedIn,
+    verificationStatus,
+    pendingRecovery
+  );
+  if (redirectHref) {
+    return <Redirect href={redirectHref} />;
+  }
+
   return (
     <Tabs
       screenOptions={{

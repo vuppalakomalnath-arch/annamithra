@@ -1,12 +1,11 @@
 import React, { useState, useEffect } from 'react';
 import {
+  Platform,
   View,
   Text,
   ScrollView,
   StyleSheet,
   TouchableOpacity,
-  Image,
-  Alert,
   Switch,
 } from 'react-native';
 import { router } from 'expo-router';
@@ -15,13 +14,22 @@ import { Ionicons } from '@expo/vector-icons';
 import { Input } from '../../src/components/ui/Input';
 import { Button } from '../../src/components/ui/Button';
 import { Card } from '../../src/components/ui/Card';
+import { StorageImage } from '../../src/components/ui/StorageImage';
 import { AllergenPicker } from '../../src/features/listings/components/AllergenPicker';
 import { useAuth } from '../../src/features/auth/hooks/useAuth';
 import { useListings } from '../../src/features/listings/hooks/useListings';
 import { useDraftListingStore } from '../../src/stores/draftListingStore';
 import { pickListingImage, uploadListingImage } from '../../src/lib/storage';
 import { createListingSchema } from '../../src/features/listings/schemas/listingSchema';
+import { showAppAlert } from '../../src/utils/appAlert';
+import { toSafeErrorMessage } from '../../src/utils/safeError';
+import {
+  createThrottledNominatimReverseGeocoder,
+  looksLikeExactStreetAddress,
+} from '../../src/utils/geocoding';
 import { FoodType, Allergen } from '../../src/types/models';
+
+const reverseGeocodeWebThrottled = createThrottledNominatimReverseGeocoder();
 
 const FOOD_TYPES: { label: string; value: FoodType }[] = [
   { label: 'Vegetarian', value: 'vegetarian' },
@@ -34,7 +42,7 @@ const COMMON_UNITS = ['portions', 'servings', 'boxes', 'meals', 'kg'];
 export default function CreateListingScreen() {
   const { isLoggedIn, user } = useAuth();
   const { createListing, isCreating } = useListings();
-  const { draft, isLoaded, loadDraft, updateDraft, clearDraft } = useDraftListingStore();
+  const { loadDraft, updateDraft, clearDraft } = useDraftListingStore();
 
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
@@ -52,32 +60,37 @@ export default function CreateListingScreen() {
   const [images, setImages] = useState<string[]>([]);
   const [safetyAgreed, setSafetyAgreed] = useState(false);
   const [detectingLocation, setDetectingLocation] = useState(false);
+  const [gpsStatus, setGpsStatus] = useState<string | null>(null);
+  const [gpsError, setGpsError] = useState<string | null>(null);
+  const [submitError, setSubmitError] = useState<string | null>(null);
   const [uploadingImage, setUploadingImage] = useState(false);
   const [errors, setErrors] = useState<{ [key: string]: string }>({});
 
-  // Initialize draft from store
+  // Initialize draft asynchronously from store
   useEffect(() => {
-    loadDraft();
-  }, []);
-
-  useEffect(() => {
-    if (isLoaded && draft) {
-      setTitle(draft.title || '');
-      setDescription(draft.description || '');
-      setFoodType(draft.foodType || 'vegetarian');
-      setTotalQuantity(draft.totalQuantity || '4');
-      setUnit(draft.unit || 'portions');
-      setPrepAgoHours(draft.preparationHoursAgo ? String(draft.preparationHoursAgo) : '1');
-      setSafeAheadHours(draft.safePickupHoursAhead ? String(draft.safePickupHoursAhead) : '4');
-      setStorageInstructions(draft.storageInstructions || 'Keep refrigerated until pickup.');
-      setAllergens(draft.allergens || []);
-      setAddressApprox(draft.addressApprox || '');
-      setAddressExact(draft.addressExact || '');
-      setLatitude(draft.latitude || 37.7749);
-      setLongitude(draft.longitude || -122.4194);
-      setImages(draft.images || []);
-    }
-  }, [isLoaded]);
+    let active = true;
+    loadDraft().then(() => {
+      if (!active) return;
+      const latestDraft = useDraftListingStore.getState().draft;
+      setTitle(latestDraft.title || '');
+      setDescription(latestDraft.description || '');
+      setFoodType(latestDraft.foodType || 'vegetarian');
+      setTotalQuantity(latestDraft.totalQuantity || '4');
+      setUnit(latestDraft.unit || 'portions');
+      setPrepAgoHours(latestDraft.preparationHoursAgo ? String(latestDraft.preparationHoursAgo) : '1');
+      setSafeAheadHours(latestDraft.safePickupHoursAhead ? String(latestDraft.safePickupHoursAhead) : '4');
+      setStorageInstructions(latestDraft.storageInstructions || 'Keep refrigerated until pickup.');
+      setAllergens(latestDraft.allergens || []);
+      setAddressApprox(latestDraft.addressApprox || '');
+      setAddressExact(latestDraft.addressExact || '');
+      setLatitude(typeof latestDraft.latitude === 'number' ? latestDraft.latitude : null);
+      setLongitude(typeof latestDraft.longitude === 'number' ? latestDraft.longitude : null);
+      setImages(latestDraft.images || []);
+    });
+    return () => {
+      active = false;
+    };
+  }, [loadDraft]);
 
   // Auto-sync form changes to offline draft
   const syncDraft = (field: string, val: any) => {
@@ -85,46 +98,103 @@ export default function CreateListingScreen() {
   };
 
   const handleDetectLocation = async () => {
+    setGpsError(null);
+    setGpsStatus(null);
+    setDetectingLocation(true);
+
     try {
-      setDetectingLocation(true);
-      const { status } = await Location.requestForegroundPermissionsAsync();
-      if (status !== 'granted') {
-        Alert.alert('Permission Denied', 'Location permission is required to detect nearby coordinates.');
-        return;
+      let lat: number;
+      let lng: number;
+
+      if (Platform.OS === 'web') {
+        if (typeof navigator === 'undefined' || !navigator.geolocation) {
+          throw new Error('Browser geolocation is not supported in this browser.');
+        }
+
+        const pos = await new Promise<GeolocationPosition>((resolve, reject) => {
+          navigator.geolocation.getCurrentPosition(resolve, reject, {
+            enableHighAccuracy: false,
+            timeout: 15000,
+            maximumAge: 60000,
+          });
+        });
+
+        lat = pos.coords.latitude;
+        lng = pos.coords.longitude;
+      } else {
+        const { status } = await Location.requestForegroundPermissionsAsync();
+        if (status !== 'granted') {
+          showAppAlert(
+            'Permission Denied',
+            'Location permission is required to detect nearby coordinates.'
+          );
+          setGpsError('Location permission denied.');
+          return;
+        }
+
+        const loc = await Location.getCurrentPositionAsync({
+          accuracy: Location.Accuracy.Balanced,
+        });
+        lat = loc.coords.latitude;
+        lng = loc.coords.longitude;
       }
 
-      const loc = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
-      const lat = loc.coords.latitude;
-      const lng = loc.coords.longitude;
       setLatitude(lat);
       setLongitude(lng);
       syncDraft('latitude', lat);
       syncDraft('longitude', lng);
+      setGpsStatus(`GPS captured (${lat.toFixed(4)}, ${lng.toFixed(4)})`);
 
-      // Reverse geocode to get neighborhood
-      const geocode = await Location.reverseGeocodeAsync({ latitude: lat, longitude: lng });
-      if (geocode && geocode.length > 0) {
-        const place = geocode[0];
-        const approx = `${place.subregion || place.district || place.city || 'Neighborhood'}, near ${place.street || 'Central'}`;
-        const exact = `${place.streetNumber || ''} ${place.street || ''}, ${place.city || ''}`.trim();
-        if (!addressApprox) {
-          setAddressApprox(approx);
-          syncDraft('addressApprox', approx);
+      // Reverse geocode separately so geocoder unavailability never discards captured coordinates
+      try {
+        if (Platform.OS === 'web') {
+          const geo = await reverseGeocodeWebThrottled(lat, lng);
+          if (geo) {
+            if (!addressApprox.trim() && geo.addressApprox) {
+              setAddressApprox(geo.addressApprox);
+              syncDraft('addressApprox', geo.addressApprox);
+            }
+            if (!addressExact.trim() && geo.addressExact) {
+              setAddressExact(geo.addressExact);
+              syncDraft('addressExact', geo.addressExact);
+            }
+          }
+        } else {
+          const geocode = await Location.reverseGeocodeAsync({
+            latitude: lat,
+            longitude: lng,
+          });
+          if (geocode && geocode.length > 0) {
+            const place = geocode[0];
+            const approx = `${
+              place.subregion || place.district || place.city || 'Neighborhood'
+            }, near ${place.street || 'Central'}`;
+            const exact = `${place.streetNumber || ''} ${place.street || ''}, ${
+              place.city || ''
+            }`.trim();
+            if (!addressApprox.trim()) {
+              setAddressApprox(approx);
+              syncDraft('addressApprox', approx);
+            }
+            if (!addressExact.trim() && exact) {
+              setAddressExact(exact);
+              syncDraft('addressExact', exact);
+            }
+          }
         }
-        if (!addressExact && exact) {
-          setAddressExact(exact);
-          syncDraft('addressExact', exact);
-        }
+      } catch (geoErr) {
+        console.warn('Reverse geocoding failed (coordinates still saved):', geoErr);
       }
     } catch (e: any) {
       console.warn('Location detection failed:', e);
-      // Fallback coordinates if in emulator
-      if (!latitude) {
-        setLatitude(37.7749);
-        setLongitude(-122.4194);
-        if (!addressApprox) setAddressApprox('Central District');
-        if (!addressExact) setAddressExact('100 Main Street');
-      }
+      const errMsg =
+        e?.code === 1
+          ? 'Browser location permission was denied. Allow location access in your browser address bar or enter your address manually.'
+          : e?.code === 3
+          ? 'Location lookup timed out. Please try again or enter your address manually.'
+          : e?.message || 'Unable to capture GPS location. Please enter your address manually.';
+      setGpsError(errMsg);
+      showAppAlert('Location Error', errMsg);
     } finally {
       setDetectingLocation(false);
     }
@@ -136,7 +206,7 @@ export default function CreateListingScreen() {
       if (!uri) return;
 
       if (!user) {
-        Alert.alert('Sign In Required', 'Please sign in to upload listing photos.');
+        showAppAlert('Sign In Required', 'Please sign in to upload listing photos.');
         return;
       }
 
@@ -146,7 +216,7 @@ export default function CreateListingScreen() {
       setImages(updated);
       syncDraft('images', updated);
     } catch (e: any) {
-      Alert.alert('Upload Error', e.message || 'Could not upload photo.');
+      showAppAlert('Upload Error', toSafeErrorMessage(e, 'Could not upload photo.'));
     } finally {
       setUploadingImage(false);
     }
@@ -160,9 +230,10 @@ export default function CreateListingScreen() {
 
   const handleSubmit = async () => {
     setErrors({});
+    setSubmitError(null);
 
     if (!isLoggedIn) {
-      Alert.alert('Sign In Required', 'Please sign in to donate food.', [
+      showAppAlert('Sign In Required', 'Please sign in to donate food.', [
         { text: 'Cancel', style: 'cancel' },
         { text: 'Sign In', onPress: () => router.push('/(auth)/login') },
       ]);
@@ -172,6 +243,8 @@ export default function CreateListingScreen() {
     const qtyNum = parseFloat(totalQuantity);
     const prepAgo = parseFloat(prepAgoHours) || 0;
     const safeAhead = parseFloat(safeAheadHours) || 4;
+    const resolvedLat = latitude ?? 37.7749;
+    const resolvedLng = longitude ?? -122.4194;
 
     const validation = createListingSchema.safeParse({
       title,
@@ -185,21 +258,22 @@ export default function CreateListingScreen() {
       allergens,
       addressApprox,
       addressExact,
-      latitude: latitude ?? 37.7749,
-      longitude: longitude ?? -122.4194,
+      latitude: resolvedLat,
+      longitude: resolvedLng,
       images,
       safetyAgreement: safetyAgreed,
     });
 
     if (!validation.success) {
       const fieldErrors: { [key: string]: string } = {};
-      validation.error.errors.forEach((err) => {
+      validation.error.issues.forEach((err) => {
         if (err.path[0]) fieldErrors[err.path[0].toString()] = err.message;
       });
       setErrors(fieldErrors);
 
-      const firstError = validation.error.errors[0]?.message;
-      Alert.alert('Validation Error', firstError || 'Please check the highlighted fields.');
+      const firstError = validation.error.issues[0]?.message;
+      setSubmitError(firstError || 'Please check the highlighted fields.');
+      showAppAlert('Validation Error', firstError || 'Please check the highlighted fields.');
       return;
     }
 
@@ -219,13 +293,14 @@ export default function CreateListingScreen() {
         allergens,
         addressApprox,
         addressExact,
-        latitude: latitude ?? 37.7749,
-        longitude: longitude ?? -122.4194,
+        latitude: resolvedLat,
+        longitude: resolvedLng,
         images,
       });
 
       await clearDraft();
-      Alert.alert(
+      setGpsStatus(null);
+      showAppAlert(
         'Listing Published!',
         'Your surplus food has been posted and is now discoverable by nearby neighbors.',
         [
@@ -236,7 +311,9 @@ export default function CreateListingScreen() {
         ]
       );
     } catch (e: any) {
-      Alert.alert('Creation Failed', e.message || 'Could not post listing.');
+      const msg = toSafeErrorMessage(e, 'Could not post listing.');
+      setSubmitError(msg);
+      showAppAlert('Creation Failed', msg);
     }
   };
 
@@ -421,6 +498,13 @@ export default function CreateListingScreen() {
           </TouchableOpacity>
         </View>
 
+        {gpsStatus && (
+          <Text style={styles.gpsSuccessText}>{gpsStatus}</Text>
+        )}
+        {gpsError && (
+          <Text style={styles.gpsErrorText}>{gpsError}</Text>
+        )}
+
         <Input
           label="Approximate Area (Public) *"
           placeholder="e.g. Sunset District, near 19th Ave"
@@ -429,9 +513,19 @@ export default function CreateListingScreen() {
             setAddressApprox(v);
             syncDraft('addressApprox', v);
           }}
-          helper="Shown publicly in the discovery feed. Never contains house/apartment number."
+          helper="Shown publicly in the discovery feed. Never include house, flat, or apartment numbers."
           error={errors.addressApprox}
         />
+
+        {looksLikeExactStreetAddress(addressApprox) && (
+          <Text style={styles.privacyWarnText}>
+            Privacy tip: Your public area looks like a street or unit number. Consider using only a neighborhood or cross-street here and keeping the full street address below.
+          </Text>
+        )}
+
+        <Text style={styles.attributionText}>
+          Address lookup powered by OpenStreetMap contributors.
+        </Text>
 
         <Input
           label="Exact Pickup Address (Hidden Until Approved) *"
@@ -449,13 +543,13 @@ export default function CreateListingScreen() {
       <Card style={styles.sectionCard}>
         <Text style={styles.sectionTitle}>4. Photos (Optional)</Text>
         <Text style={styles.subtext}>
-          Show recipients the packaging and portions.
+          Show recipients the packaging and portions. EXIF GPS metadata is stripped before upload.
         </Text>
 
         <View style={styles.photoRow}>
           {images.map((imgUri, index) => (
             <View key={index} style={styles.photoThumbWrapper}>
-              <Image source={{ uri: imgUri }} style={styles.photoThumb} />
+              <StorageImage uri={imgUri} style={styles.photoThumb} />
               <TouchableOpacity
                 onPress={() => handleRemovePhoto(index)}
                 style={styles.photoDeleteBtn}
@@ -504,6 +598,10 @@ export default function CreateListingScreen() {
           <Text style={styles.errorText}>{errors.safetyAgreement}</Text>
         )}
       </Card>
+
+      {submitError && (
+        <Text style={styles.submitErrorText}>{submitError}</Text>
+      )}
 
       <Button
         title="Publish Food Donation"
@@ -703,6 +801,50 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: '#ef4444',
     marginTop: 8,
+  },
+  gpsSuccessText: {
+    fontSize: 12,
+    color: '#15803d',
+    backgroundColor: '#f0fdf4',
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 6,
+    marginBottom: 10,
+  },
+  gpsErrorText: {
+    fontSize: 12,
+    color: '#b91c1c',
+    backgroundColor: '#fef2f2',
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 6,
+    marginBottom: 10,
+  },
+  privacyWarnText: {
+    fontSize: 12,
+    color: '#92400e',
+    backgroundColor: '#fffbeb',
+    borderWidth: 1,
+    borderColor: '#fde68a',
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 6,
+    marginBottom: 8,
+  },
+  attributionText: {
+    fontSize: 11,
+    color: '#6b7280',
+    marginBottom: 10,
+  },
+  submitErrorText: {
+    fontSize: 13,
+    color: '#b91c1c',
+    backgroundColor: '#fef2f2',
+    borderWidth: 1,
+    borderColor: '#fecaca',
+    borderRadius: 8,
+    padding: 10,
+    marginBottom: 8,
   },
   publishBtn: {
     marginTop: 10,

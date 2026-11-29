@@ -14,24 +14,43 @@
       "backgroundColor": "#ffffff"
     },
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": true,
+      "bundleIdentifier": "com.annamithra.foodshare",
+      "infoPlist": {
+        "NSLocationWhenInUseUsageDescription": "FoodShare uses your location to discover nearby cooked food listings and set approximate pickup zones.",
+        "NSPhotoLibraryUsageDescription": "FoodShare accesses your photo library so donors can attach photos of freshly cooked food and profile avatars.",
+        "NSCameraUsageDescription": "FoodShare accesses your camera when you capture photos of cooked food listings."
+      }
     },
     "android": {
+      "package": "com.annamithra.foodshare",
+      "versionCode": 1,
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#ffffff"
       },
-      "permissions": [
-        "ACCESS_COARSE_LOCATION",
-        "ACCESS_FINE_LOCATION"
-      ]
+      "permissions": ["ACCESS_COARSE_LOCATION", "ACCESS_FINE_LOCATION"]
     },
     "web": {
       "favicon": "./assets/favicon.png",
       "bundler": "metro"
     },
     "plugins": [
-      "expo-router"
+      "expo-router",
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "FoodShare uses your location to discover nearby food listings and set approximate pickup zones."
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "FoodShare accesses your photo library to attach food listing and profile images.",
+          "cameraPermission": "FoodShare accesses your camera to capture food listing photos.",
+          "microphonePermission": false
+        }
+      ]
     ]
   }
 }

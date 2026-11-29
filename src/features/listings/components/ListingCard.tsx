@@ -1,8 +1,9 @@
-import React from 'react';
-import { View, Text, Image, StyleSheet } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { View, Text, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Card } from '../../../components/ui/Card';
 import { Badge } from '../../../components/ui/Badge';
+import { StorageImage } from '../../../components/ui/StorageImage';
 import { NearbyFoodListing, FoodListing } from '../../../types/models';
 
 interface ListingCardProps {
@@ -26,8 +27,14 @@ export const ListingCard: React.FC<ListingCardProps> = ({
     return `${(meters / 1000).toFixed(1)} km away`;
   };
 
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  useEffect(() => {
+    const id = setInterval(() => setNowMs(Date.now()), 60000);
+    return () => clearInterval(id);
+  }, []);
+
   const getRemainingTime = (deadlineIso: string) => {
-    const diffMs = new Date(deadlineIso).getTime() - Date.now();
+    const diffMs = new Date(deadlineIso).getTime() - nowMs;
     if (diffMs <= 0) return 'Expired';
     const hours = Math.floor(diffMs / (1000 * 60 * 60));
     const mins = Math.floor((diffMs % (1000 * 60 * 60)) / (1000 * 60));
@@ -41,7 +48,12 @@ export const ListingCard: React.FC<ListingCardProps> = ({
 
   return (
     <Card onPress={onPress} style={styles.card}>
-      <Image source={{ uri: imageUrl }} style={styles.image} resizeMode="cover" />
+      <StorageImage
+        uri={imageUrl}
+        fallbackUri="https://images.unsplash.com/photo-1546069901-ba9599a7e63c?w=600"
+        style={styles.image}
+        resizeMode="cover"
+      />
 
       <View style={styles.content}>
         <View style={styles.topRow}>

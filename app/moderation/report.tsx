@@ -5,13 +5,16 @@ import {
   ScrollView,
   StyleSheet,
   TouchableOpacity,
-  Alert,
   Switch,
 } from 'react-native';
-import { useLocalSearchParams, router } from 'expo-router';
+import { useLocalSearchParams, Redirect, router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useModeration } from '../../src/features/moderation/hooks/useModeration';
 import { useAuth } from '../../src/features/auth/hooks/useAuth';
+import { getProtectedRedirectHref } from '../../src/features/auth/utils/authVerification';
+import { showAppAlert } from '../../src/utils/appAlert';
+import { toSafeErrorMessage } from '../../src/utils/safeError';
+import { LoadingState } from '../../src/components/ui/LoadingState';
 import { Button } from '../../src/components/ui/Button';
 import { Input } from '../../src/components/ui/Input';
 import { Card } from '../../src/components/ui/Card';
@@ -32,16 +35,29 @@ export default function ReportScreen() {
     reportedUserId?: string;
   }>();
 
-  const { isLoggedIn } = useAuth();
+  const { isInitialized, isLoggedIn, verificationStatus, pendingRecovery } = useAuth();
   const { submitReport, isSubmittingReport, blockUser } = useModeration();
 
   const [selectedReason, setSelectedReason] = useState(REPORT_REASONS[0]);
   const [details, setDetails] = useState('');
   const [alsoBlockUser, setAlsoBlockUser] = useState(false);
 
+  if (!isInitialized) {
+    return <LoadingState message="Verifying authentication..." style={{ flex: 1 }} />;
+  }
+
+  const redirectHref = getProtectedRedirectHref(
+    isLoggedIn,
+    verificationStatus,
+    pendingRecovery
+  );
+  if (redirectHref) {
+    return <Redirect href={redirectHref} />;
+  }
+
   const handleSubmit = async () => {
     if (!isLoggedIn) {
-      Alert.alert('Sign In Required', 'You must be signed in to submit a report.');
+      showAppAlert('Sign In Required', 'You must be signed in to submit a report.');
       return;
     }
 
@@ -57,13 +73,13 @@ export default function ReportScreen() {
         await blockUser(reportedUserId);
       }
 
-      Alert.alert(
+      showAppAlert(
         'Report Submitted',
         'Thank you for helping keep the FoodShare community safe. Our team will review this report promptly.',
         [{ text: 'OK', onPress: () => router.back() }]
       );
     } catch (e: any) {
-      Alert.alert('Report Failed', e.message || 'Could not submit report.');
+      showAppAlert('Report Failed', toSafeErrorMessage(e, 'Could not submit report.'));
     }
   };
 

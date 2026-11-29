@@ -6,7 +6,7 @@ export default function NotFoundScreen() {
   return (
     <View style={styles.container}>
       <Text style={styles.title}>Page Not Found</Text>
-      <Text style={styles.subtitle}>This screen doesn't exist.</Text>
+      <Text style={styles.subtitle}>This screen doesn&apos;t exist.</Text>
       <Link href="/" style={styles.link}>
         <Text style={styles.linkText}>Return to Discovery</Text>
       </Link>

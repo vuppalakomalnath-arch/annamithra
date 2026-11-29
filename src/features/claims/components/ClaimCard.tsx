@@ -63,7 +63,7 @@ export const ClaimCard: React.FC<ClaimCardProps> = ({
         <View style={styles.noteBox}>
           <Ionicons name="chatbubble-ellipses-outline" size={13} color="#6b7280" />
           <Text style={styles.noteText} numberOfLines={2}>
-            "{claim.notes}"
+            &quot;{claim.notes}&quot;
           </Text>
         </View>
       ) : null}

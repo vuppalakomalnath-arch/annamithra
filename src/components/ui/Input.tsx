@@ -1,5 +1,6 @@
 import React from 'react';
 import {
+  Platform,
   View,
   Text,
   TextInput,
@@ -40,7 +41,11 @@ export const Input: React.FC<InputProps> = ({
         {leftIcon && <View style={styles.iconLeft}>{leftIcon}</View>}
         <TextInput
           placeholderTextColor="#9ca3af"
-          style={[styles.input, style]}
+          style={[
+            styles.input,
+            Platform.OS === 'web' ? ({ outlineStyle: 'none' } as any) : null,
+            style,
+          ]}
           {...props}
         />
         {rightIcon && <View style={styles.iconRight}>{rightIcon}</View>}

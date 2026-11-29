@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../../../lib/supabase';
 import { useAuthStore } from '../../../stores/authStore';
@@ -25,12 +25,6 @@ export const useNotifications = () => {
     },
     enabled: !!user,
   });
-
-  useEffect(() => {
-    if (initialNotifications.length > 0) {
-      setRealtimeNotifications(initialNotifications);
-    }
-  }, [initialNotifications]);
 
   // Realtime subscription for notifications
   useEffect(() => {
@@ -88,7 +82,15 @@ export const useNotifications = () => {
     },
   });
 
-  const list = realtimeNotifications.length > 0 ? realtimeNotifications : initialNotifications;
+  const list = useMemo(() => {
+    if (!user) return [];
+    const seen = new Set(initialNotifications.map((n) => n.id));
+    const extras = realtimeNotifications.filter(
+      (n) => n.user_id === user.id && !seen.has(n.id)
+    );
+    return [...extras, ...initialNotifications];
+  }, [user, initialNotifications, realtimeNotifications]);
+
   const unreadCount = list.filter((n) => !n.is_read).length;
 
   return {

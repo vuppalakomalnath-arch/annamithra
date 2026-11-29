@@ -10,23 +10,45 @@ import {
   StyleSheet,
   ActivityIndicator,
 } from 'react-native';
-import { useLocalSearchParams, router } from 'expo-router';
+import { useLocalSearchParams, Redirect, router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useRealtimeChat } from '../../src/features/messaging/hooks/useRealtimeChat';
 import { useClaims } from '../../src/features/claims/hooks/useClaims';
 import { useAuth } from '../../src/features/auth/hooks/useAuth';
+import { getProtectedRedirectHref } from '../../src/features/auth/utils/authVerification';
 import { ChatBubble } from '../../src/features/messaging/components/ChatBubble';
 import { LoadingState } from '../../src/components/ui/LoadingState';
 
 export default function ChatScreen() {
   const { id: claimId } = useLocalSearchParams<{ id: string }>();
-  const { user } = useAuth();
+  const { user, isInitialized, isLoggedIn, verificationStatus, pendingRecovery } = useAuth();
   const { messages, isLoading, sendMessage, isSending } = useRealtimeChat(claimId);
   const { useClaimDetails } = useClaims();
   const { data: claim } = useClaimDetails(claimId);
 
   const [inputContent, setInputContent] = useState('');
   const flatListRef = useRef<FlatList>(null);
+
+  useEffect(() => {
+    if (messages.length > 0) {
+      setTimeout(() => {
+        flatListRef.current?.scrollToEnd({ animated: true });
+      }, 100);
+    }
+  }, [messages.length]);
+
+  if (!isInitialized) {
+    return <LoadingState message="Verifying authentication..." style={{ flex: 1 }} />;
+  }
+
+  const redirectHref = getProtectedRedirectHref(
+    isLoggedIn,
+    verificationStatus,
+    pendingRecovery
+  );
+  if (redirectHref) {
+    return <Redirect href={redirectHref} />;
+  }
 
   const handleSend = async () => {
     if (!inputContent.trim()) return;
@@ -38,14 +60,6 @@ export default function ChatScreen() {
       setInputContent(msg); // restore on error
     }
   };
-
-  useEffect(() => {
-    if (messages.length > 0) {
-      setTimeout(() => {
-        flatListRef.current?.scrollToEnd({ animated: true });
-      }, 100);
-    }
-  }, [messages.length]);
 
   if (isLoading) {
     return <LoadingState message="Connecting to secure chat..." style={{ flex: 1 }} />;

@@ -91,12 +91,10 @@ export const useModeration = () => {
       reportId: string;
       status: 'resolved' | 'dismissed';
     }) => {
-      const { data, error } = await supabase
-        .from('reports')
-        .update({ status } as any)
-        .eq('id', reportId)
-        .select()
-        .single();
+      const { data, error } = await supabase.rpc('resolve_safety_report', {
+        p_report_id: reportId,
+        p_status: status,
+      });
 
       if (error) throw error;
       return data;

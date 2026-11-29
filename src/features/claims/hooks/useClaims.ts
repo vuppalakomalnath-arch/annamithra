@@ -2,6 +2,9 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../../../lib/supabase';
 import { useAuthStore } from '../../../stores/authStore';
 
+export const PUBLIC_CLAIM_COLUMNS =
+  'id, listing_id, receiver_id, requested_quantity, status, donor_confirmed_at, receiver_confirmed_at, handover_otp_expires_at, handover_otp_attempts, handover_otp_locked_until, notes, created_at, updated_at';
+
 export const useClaims = () => {
   const queryClient = useQueryClient();
   const { user } = useAuthStore();
@@ -15,7 +18,7 @@ export const useClaims = () => {
         const { data, error } = await supabase
           .from('claims')
           .select(`
-            *,
+            ${PUBLIC_CLAIM_COLUMNS},
             food_listings!inner(
               id,
               title,
@@ -32,8 +35,7 @@ export const useClaims = () => {
             receiver:receiver_id(
               id,
               full_name,
-              avatar_url,
-              phone
+              avatar_url
             )
           `)
           .eq('food_listings.donor_id', user.id)
@@ -58,7 +60,7 @@ export const useClaims = () => {
         const { data, error } = await supabase
           .from('claims')
           .select(`
-            *,
+            ${PUBLIC_CLAIM_COLUMNS},
             food_listings(
               id,
               title,
@@ -66,14 +68,12 @@ export const useClaims = () => {
               unit,
               safe_pickup_deadline,
               address_approx,
-              address_exact,
               images,
               donor_id,
               profiles:donor_id(
                 id,
                 full_name,
                 avatar_url,
-                phone,
                 user_type
               )
             )
@@ -98,7 +98,7 @@ export const useClaims = () => {
         const { data, error } = await supabase
           .from('claims')
           .select(`
-            *,
+            ${PUBLIC_CLAIM_COLUMNS},
             food_listings(
               id,
               title,
@@ -108,29 +108,90 @@ export const useClaims = () => {
               safe_pickup_deadline,
               storage_instructions,
               address_approx,
-              address_exact,
               images,
               donor_id,
               profiles:donor_id(
                 id,
                 full_name,
                 avatar_url,
-                phone,
                 user_type
               )
             ),
             receiver:receiver_id(
               id,
               full_name,
-              avatar_url,
-              phone
+              avatar_url
             )
           `)
           .eq('id', claimId)
           .single();
 
         if (error) throw error;
-        return data as any;
+
+        let exactAddress: string | null = null;
+        if (data?.listing_id) {
+          const { data: privateLoc } = await supabase
+            .from('food_listing_private_locations')
+            .select('address_exact')
+            .eq('listing_id', data.listing_id)
+            .maybeSingle();
+          exactAddress = privateLoc?.address_exact ?? null;
+        }
+
+        let receiverOtp: string | null = null;
+        if (
+          user?.id &&
+          data?.receiver_id === user.id &&
+          data?.status === 'approved'
+        ) {
+          const { data: otpVal } = await supabase.rpc('get_claim_handover_otp', {
+            p_claim_id: claimId,
+          });
+          receiverOtp = typeof otpVal === 'string' ? otpVal : null;
+        }
+
+        let counterpartPhone: string | null = null;
+        if (
+          user?.id &&
+          (data?.status === 'approved' || data?.status === 'completed')
+        ) {
+          const { data: phoneVal } = await supabase.rpc('get_claim_counterpart_phone', {
+            p_claim_id: claimId,
+          });
+          counterpartPhone = typeof phoneVal === 'string' ? phoneVal : null;
+        }
+
+        const isDonorCaller = user?.id && (data as any)?.food_listings?.donor_id === user.id;
+        const isReceiverCaller = user?.id && data?.receiver_id === user.id;
+
+        const baseFoodListing = (data as any)?.food_listings;
+        const enrichedFoodListing = baseFoodListing
+          ? {
+              ...baseFoodListing,
+              address_exact: exactAddress,
+              profiles: baseFoodListing.profiles
+                ? {
+                    ...baseFoodListing.profiles,
+                    phone: isReceiverCaller ? counterpartPhone : null,
+                  }
+                : null,
+            }
+          : null;
+
+        const baseReceiver = (data as any)?.receiver;
+        const enrichedReceiver = baseReceiver
+          ? {
+              ...baseReceiver,
+              phone: isDonorCaller ? counterpartPhone : null,
+            }
+          : null;
+
+        return {
+          ...(data as any),
+          handover_otp: receiverOtp,
+          receiver: enrichedReceiver,
+          food_listings: enrichedFoodListing,
+        };
       },
       enabled: !!claimId,
     });
@@ -205,6 +266,9 @@ export const useClaims = () => {
         p_otp: otp || null,
       });
       if (error) throw error;
+      if (data && typeof data === 'object' && (data as any).status === 'invalid_otp') {
+        throw new Error((data as any).error || 'Invalid handover verification code.');
+      }
       return data;
     },
     onSuccess: () => {

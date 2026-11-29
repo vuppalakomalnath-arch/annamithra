@@ -3,27 +3,29 @@ import {
   View,
   Text,
   ScrollView,
-  Image,
   StyleSheet,
   TouchableOpacity,
-  Alert,
 } from 'react-native';
-import { useLocalSearchParams, router } from 'expo-router';
+import { useLocalSearchParams, Redirect, router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useListings } from '../../src/features/listings/hooks/useListings';
 import { useAuth } from '../../src/features/auth/hooks/useAuth';
+import { getProtectedRedirectHref } from '../../src/features/auth/utils/authVerification';
+import { showAppAlert } from '../../src/utils/appAlert';
+import { toSafeErrorMessage } from '../../src/utils/safeError';
 import { supabase } from '../../src/lib/supabase';
 import { Button } from '../../src/components/ui/Button';
 import { Badge } from '../../src/components/ui/Badge';
 import { Card } from '../../src/components/ui/Card';
 import { Avatar } from '../../src/components/ui/Avatar';
+import { StorageImage } from '../../src/components/ui/StorageImage';
 import { Modal } from '../../src/components/ui/Modal';
 import { Input } from '../../src/components/ui/Input';
 import { LoadingState } from '../../src/components/ui/LoadingState';
 
 export default function ListingDetailsScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { user, isLoggedIn } = useAuth();
+  const { user, isInitialized, isLoggedIn, verificationStatus, pendingRecovery } = useAuth();
   const { useListingDetails, cancelListing, isCancelling } = useListings();
   const { data: listing, isLoading, error, refetch } = useListingDetails(id);
 
@@ -31,6 +33,19 @@ export default function ListingDetailsScreen() {
   const [requestedQty, setRequestedQty] = useState('1');
   const [notes, setNotes] = useState('');
   const [submittingRequest, setSubmittingRequest] = useState(false);
+
+  if (!isInitialized) {
+    return <LoadingState message="Verifying authentication..." style={{ flex: 1 }} />;
+  }
+
+  const redirectHref = getProtectedRedirectHref(
+    isLoggedIn,
+    verificationStatus,
+    pendingRecovery
+  );
+  if (redirectHref) {
+    return <Redirect href={redirectHref} />;
+  }
 
   if (isLoading) {
     return <LoadingState message="Loading food details..." style={{ flex: 1 }} />;
@@ -55,7 +70,7 @@ export default function ListingDetailsScreen() {
 
   const handleOpenRequestModal = () => {
     if (!isLoggedIn) {
-      Alert.alert('Sign In Required', 'Please sign in to request food.', [
+      showAppAlert('Sign In Required', 'Please sign in to request food.', [
         { text: 'Cancel', style: 'cancel' },
         { text: 'Sign In', onPress: () => router.push('/(auth)/login') },
       ]);
@@ -68,12 +83,12 @@ export default function ListingDetailsScreen() {
   const handleSubmitClaim = async () => {
     const qty = parseFloat(requestedQty);
     if (isNaN(qty) || qty <= 0) {
-      Alert.alert('Invalid Quantity', 'Please enter a valid quantity.');
+      showAppAlert('Invalid Quantity', 'Please enter a valid quantity.');
       return;
     }
 
     if (qty > listing.available_quantity) {
-      Alert.alert(
+      showAppAlert(
         'Quantity Exceeded',
         `Only ${listing.available_quantity} ${listing.unit} are available.`
       );
@@ -92,7 +107,7 @@ export default function ListingDetailsScreen() {
       if (rpcError) throw rpcError;
 
       setRequestModalVisible(false);
-      Alert.alert(
+      showAppAlert(
         'Request Sent!',
         'The donor has been notified. You can track this request in your Activity tab.',
         [
@@ -104,14 +119,14 @@ export default function ListingDetailsScreen() {
       );
       refetch();
     } catch (e: any) {
-      Alert.alert('Claim Failed', e.message || 'Could not submit food request.');
+      showAppAlert('Claim Failed', toSafeErrorMessage(e, 'Could not submit food request.'));
     } finally {
       setSubmittingRequest(false);
     }
   };
 
   const handleCancelListing = async () => {
-    Alert.alert(
+    showAppAlert(
       'Cancel Listing',
       'Are you sure you want to cancel this food donation?',
       [
@@ -122,10 +137,10 @@ export default function ListingDetailsScreen() {
           onPress: async () => {
             try {
               await cancelListing(listing.id);
-              Alert.alert('Listing Cancelled', 'Your food listing has been withdrawn.');
+              showAppAlert('Listing Cancelled', 'Your food listing has been withdrawn.');
               router.back();
             } catch (e: any) {
-              Alert.alert('Error', e.message);
+              showAppAlert('Error', toSafeErrorMessage(e, 'Could not cancel this listing.'));
             }
           },
         },
@@ -143,13 +158,13 @@ export default function ListingDetailsScreen() {
   return (
     <ScrollView contentContainerStyle={styles.container}>
       {/* Header Image */}
-      <Image
-        source={{
-          uri:
-            listing.images && listing.images.length > 0
-              ? listing.images[0]
-              : 'https://images.unsplash.com/photo-1546069901-ba9599a7e63c?w=800',
-        }}
+      <StorageImage
+        uri={
+          listing.images && listing.images.length > 0
+            ? listing.images[0]
+            : undefined
+        }
+        fallbackUri="https://images.unsplash.com/photo-1546069901-ba9599a7e63c?w=800"
         style={styles.heroImage}
         resizeMode="cover"
       />
@@ -268,18 +283,20 @@ export default function ListingDetailsScreen() {
             />
           )}
 
-          <TouchableOpacity
-            onPress={() =>
-              router.push({
-                pathname: '/moderation/report',
-                params: { listingId: listing.id, reportedUserId: listing.donor_id },
-              })
-            }
-            style={styles.reportBtn}
-          >
-            <Ionicons name="flag-outline" size={14} color="#9ca3af" />
-            <Text style={styles.reportBtnText}>Report this listing</Text>
-          </TouchableOpacity>
+          {!isDonor && (
+            <TouchableOpacity
+              onPress={() =>
+                router.push({
+                  pathname: '/moderation/report',
+                  params: { listingId: listing.id, reportedUserId: listing.donor_id },
+                })
+              }
+              style={styles.reportBtn}
+            >
+              <Ionicons name="flag-outline" size={14} color="#9ca3af" />
+              <Text style={styles.reportBtnText}>Report this listing</Text>
+            </TouchableOpacity>
+          )}
         </View>
       </View>
 

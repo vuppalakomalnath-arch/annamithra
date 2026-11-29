@@ -173,8 +173,14 @@ export default function DiscoveryScreen() {
                 </Text>
                 <TouchableOpacity
                   onPress={() => {
+                    const nextRadius =
+                      filters.radiusMeters < 25000
+                        ? 25000
+                        : filters.radiusMeters < 50000
+                        ? 50000
+                        : 15000;
                     setFilters({
-                      radiusMeters: 25000,
+                      radiusMeters: nextRadius,
                       foodType: 'all',
                       excludeAllergens: [],
                       searchQuery: '',
@@ -182,7 +188,13 @@ export default function DiscoveryScreen() {
                   }}
                   style={styles.resetPill}
                 >
-                  <Text style={styles.resetPillText}>Expand Search to 25 km</Text>
+                  <Text style={styles.resetPillText}>
+                    {filters.radiusMeters < 25000
+                      ? 'Expand Search to 25 km'
+                      : filters.radiusMeters < 50000
+                      ? 'Expand Search to 50 km'
+                      : 'Reset All Filters'}
+                  </Text>
                 </TouchableOpacity>
               </View>
             )

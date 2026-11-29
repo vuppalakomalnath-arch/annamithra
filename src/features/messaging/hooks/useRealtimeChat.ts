@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../../../lib/supabase';
 import { useAuthStore } from '../../../stores/authStore';
@@ -11,8 +11,9 @@ export const useRealtimeChat = (claimId: string) => {
 
   // 1. Initial messages query
   const { data: initialMessages = [], isLoading } = useQuery({
-    queryKey: ['messages', claimId],
+    queryKey: ['messages', claimId, user?.id],
     queryFn: async (): Promise<Message[]> => {
+      if (!user) return [];
       const { data, error } = await supabase
         .from('messages')
         .select('*')
@@ -22,19 +23,12 @@ export const useRealtimeChat = (claimId: string) => {
       if (error) throw error;
       return (data || []) as Message[];
     },
-    enabled: !!claimId,
+    enabled: !!claimId && !!user,
   });
-
-  // Keep state in sync with initial query
-  useEffect(() => {
-    if (initialMessages.length > 0) {
-      setRealtimeMessages(initialMessages);
-    }
-  }, [initialMessages]);
 
   // 2. Realtime channel subscription with strict cleanup
   useEffect(() => {
-    if (!claimId) return;
+    if (!claimId || !user) return;
 
     const channel = supabase
       .channel(`chat_${claimId}`)
@@ -61,7 +55,7 @@ export const useRealtimeChat = (claimId: string) => {
       // Crucial: remove channel to prevent connection leaks on Supabase free tier
       supabase.removeChannel(channel);
     };
-  }, [claimId]);
+  }, [claimId, user]);
 
   // 3. Send message mutation
   const sendMutation = useMutation({
@@ -95,8 +89,17 @@ export const useRealtimeChat = (claimId: string) => {
     },
   });
 
+  const messages = useMemo(() => {
+    if (!user || !claimId) return [];
+    const seen = new Set(initialMessages.map((m) => m.id));
+    const extras = realtimeMessages.filter(
+      (m) => m.claim_id === claimId && !seen.has(m.id)
+    );
+    return [...initialMessages, ...extras];
+  }, [user, claimId, initialMessages, realtimeMessages]);
+
   return {
-    messages: realtimeMessages.length > 0 ? realtimeMessages : initialMessages,
+    messages,
     isLoading,
     sendMessage: sendMutation.mutateAsync,
     isSending: sendMutation.isPending,
