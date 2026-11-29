@@ -2,54 +2,47 @@
 
 **Hosted Project:** `annamithra`  
 **Project ID / Ref:** `exxkobaplttxxjoommoo`  
-**Region / Engine:** `ap-northeast-2` — PostgreSQL `17.12.0.000` (`ACTIVE_HEALTHY`)  
+**Region / Engine:** `ap-northeast-2` — PostgreSQL `17.12.0.000` (`ACTIVE_HEALTHY`, **Supabase Free Plan**)  
 **API URL:** `https://exxkobaplttxxjoommoo.supabase.co`  
-**Migration Execution Status:** **APPLIED & VERIFIED LIVE** (`20261128000003` -> `20261129000001` -> `20261129000002` -> `20261129000003`)
+**Migration Execution Status:** **PASS — Applied & Verified Live (`20261128000003` -> `20261129000001` -> `20261129000002` -> `20261129000003`)**
 
 ---
 
-## 1. Pre-Migration Backup & Baseline Preservation
+## 1. Pre-Migration Backup Coverage & Recovery Readiness
 
-1. Checked hosted backup status (`supabase backups list --project-ref exxkobaplttxxjoommoo`): PITR is disabled (`pitr_enabled: false`, `walg_enabled: true`).
-2. Captured a full local recoverable backup into gitignored `supabase/.temp/backups/`:
-   - `pre_migration_public_schema.sql` (`37,734` bytes, `1,137` lines: `11` functions, `16` policies, `7` indexes, `7` RLS tables)
-   - `pre_migration_public_data.sql` (`2,189` bytes: `2` `profiles` `INSERT` statements, `1` `food_listings` `INSERT` statement)
-   - `pre_migration_metadata.json` (`2` buckets, `0` storage objects, storage policies, `auth.users` triggers, `supabase_realtime` tables)
-3. Recorded pre-migration hosted baseline:
-   - `auth.users`: `2` (`2` confirmed)
-   - `public.profiles`: `2` (`0` admins)
-   - `public.food_listings`: `1` (`id = 3a866b75-1f82-4f52-b324-9a8940f85d87`, `status = 'cancelled'`, `available_quantity = 2`, `total_quantity = 2`, pre-migration `approx_lat == exact_lat`)
-   - `claims`, `messages`, `notifications`, `reports`, `user_blocks`: `0` rows each; `storage.objects`: `0` objects.
-
----
-
-## 2. Executed Hosted Migration Sequence
-
-> Note: Supabase MCP `apply_migration` returned auto-cancelled confirmation (`0.2 s` client elicitation timeout). All four migrations were therefore executed sequentially inside explicit `BEGIN; ... COMMIT;` transactions via `supabase db query --linked` (`Management API`, `postgres` role) and recorded accurately via `supabase migration repair --status applied` for only the four executed versions (never fabricating rows for older manually applied `20261123..20261128000002` baseline scripts):
-
-1. **`20261128000003` (`20261128000003_p0_admin_and_location_security.sql`) — APPLIED & VERIFIED**
-   - Locked `profiles.is_admin`, added `protect_profile_admin_column()` + `admin_set_profile_admin_status()`, created `food_listing_private_locations`, backfilled existing listing `3a866b75-...` (`private_loc_count = 1`, `preserved_match = 1`, `approx_equals_exact_now = 0`), revoked exact columns from `anon`/`authenticated` (`food_listings_exact_col_select_grants = 0`, `profiles_is_admin_write_grants = 0`).
-2. **`20261129000001` (`20261129000001_security_hardening_p1_p3.sql`) — APPLIED & VERIFIED**
-   - Applied deterministic per-donor grid obfuscation (`compute_approximate_location(GEOGRAPHY, UUID)`), pinned `search_path` (`unpinned_secdef = 0`), enabled sliding-window `rate_limit_events`, hid `claims.handover_otp` (`claims_otp_select_grants = 0`), enforced 5 MB (`5242880`) + JPEG/PNG/WebP Storage limits, and added `resolve_safety_report()`.
-3. **`20261129000002` (`20261129000002_final_verification_hardening.sql`) — APPLIED & VERIFIED**
-   - Restricted `profiles` `SELECT` (`profiles_private_col_select_grants = 0` on `is_admin`/`phone`), added `get_my_private_profile()` & `get_claim_counterpart_phone()`, enforced `user_blocks` on claims/messages, added `can_delete_food_listing()`, set `reports.reported_listing_id` `ON DELETE SET NULL`.
-4. **`20261129000003` (`20261129000003_account_deletion_and_remote_parity.sql`) — APPLIED & VERIFIED**
-   - Set `reports.reporter_id` / `reported_user_id` to `ON DELETE SET NULL`, deployed `can_delete_my_account()` & `delete_my_account()`, converted `avatars` and `food-listing-images` to private (`public = false`) with `can_read_listing_storage_object(TEXT)` & `Authenticated read avatars`, removed `claims` from `supabase_realtime`, and tightened residual grants.
+1. Checked hosted backup status (`supabase backups list --project-ref exxkobaplttxxjoommoo`): `pitr_enabled: false`, `backups: []`, `walg_enabled: true`.
+2. Inspected existing files in `supabase/.temp/backups/`:
+   - `pre_migration_public_schema.sql` (`37,734` bytes, `1,136` lines): Covers **`public` schema DDL only** (`7` tables: `claims`, `food_listings`, `messages`, `notifications`, `profiles`, `reports`, `user_blocks`; `11` functions; `16` RLS policies; `7` indexes; PKs/FKs/triggers inside `public`).
+   - `pre_migration_public_data.sql` (`2,189` bytes, `72` lines): Covers **`public` table row data only** (`2` `profiles` rows, `1` `food_listings` row `3a866b75-1f82-4f52-b324-9a8940f85d87`, empty `claims`/`messages`/`notifications`/`reports`/`user_blocks`).
+   - `pre_migration_metadata.json` (`274` bytes): JSON metadata snapshot recording pre-migration `storage_buckets` (`avatars`, `food-listing-images`), `storage_object_count: 0`, and `realtime_tables` (`claims`, `messages`, `notifications`).
+3. **Important Backup Coverage Limitation (NOT a Complete Restorable Backup):**
+   - **Missing from these backups:** `auth.*` schema and records (`auth.users` password hashes/emails, `auth.identities`, `auth.sessions`, `auth.users` triggers `on_auth_user_created` / `on_auth_user_verified_login`), `storage.*` schema DDL / `storage.buckets` SQL rows / `storage.objects` blobs & policies, `supabase_realtime` publication DDL, `supabase_migrations.schema_migrations`, extensions (`postgis`, `pgcrypto`, `uuid-ossp`), Postgres roles/grants outside `public`, and Dashboard Auth/SMTP settings.
+   - Loading `pre_migration_public_schema.sql` and `pre_migration_public_data.sql` alone into an empty Postgres instance would fail on `profiles.id REFERENCES auth.users(id)` and omit login accounts.
+4. **Safe Disaster Recovery Plan:**
+   - Before any future schema changes, capture `pg_dump --schema=auth --schema=storage` alongside `public` (and Storage bucket objects if non-zero), or upgrade to Supabase Pro with PITR (`pitr_enabled: true`) prior to user growth.
+   - To recover from scratch cleanly: (a) provision Supabase project + extensions (`postgis`, `pgcrypto`, `uuid-ossp`), (b) recreate `auth.users`/`auth.identities` (from Auth export or user re-registration), (c) replay `supabase/migrations/20261123000001..20261129000003` + recreate Storage buckets and Auth config (`smtp`, `site_url`, `additional_redirect_urls`), and (d) restore `public` data respecting `auth.users` foreign keys.
 
 ---
 
-## 3. Post-Migration Hosted Verification Summary
+## 2. Executed Hosted Migration & Auth Configuration Parity
 
-- **`supabase_migrations.schema_migrations`:** `["20261128000003", "20261129000001", "20261129000002", "20261129000003"]`
-- **Data Preservation:** `users_count = 2`, `profiles_count = 2`, `listings_count = 1`, `private_loc_count = 1`, `preserved_match = 1`, `approx_equals_exact_now = 0`.
-- **Storage Buckets (`storage.buckets`):** Both `avatars` and `food-listing-images` have `public = false`, `file_size_limit = 5242880`, `allowed_mime_types = ["image/jpeg", "image/png", "image/webp"]`.
-- **Realtime (`pg_publication_tables`):** `["messages", "notifications"]` (`public.claims` removed).
-- **Security Advisors (`get_advisors` `security`):** All `8` pre-migration `function_search_path_mutable` warnings resolved (`0` remaining). Remaining items: expected PostGIS `public.spatial_ref_sys` / `extension_in_public`, intentional deny-all `rls_enabled_no_policy` (`INFO`) on `location_obfuscation_salts` and `rate_limit_events`, expected `SECURITY DEFINER` RPC notices (`0028`/`0029`), and **`auth_leaked_password_protection` (`WARN`)** requiring Supabase Dashboard toggle.
-- **Live Hosted E2E Verification:** Executed **68 / 68** passing live assertions against `https://exxkobaplttxxjoommoo.supabase.co` using disposable test accounts deleted cleanly afterward via Storage purge + `delete_my_account()` (`users=2, listings=1, storage.objects=0` preserved).
+All four security migrations executed sequentially inside explicit `BEGIN; ... COMMIT;` transactions via `supabase db query --linked` (`Management API`, `postgres` role) and tracked accurately in `supabase_migrations.schema_migrations`:
+
+1. `20261128000003_p0_admin_and_location_security.sql` — `private_loc_count=1`, `preserved_match=1`, `approx_equals_exact_now=0`, `profiles_is_admin_write_grants=0`, `food_listings_exact_col_select_grants=0`.
+2. `20261129000001_security_hardening_p1_p3.sql` — `unpinned_secdef=0`, `claims_otp_select_grants=0`, `file_size_limit=5242880` (`5 MB`) + JPEG/PNG/WebP allowlist.
+3. `20261129000002_final_verification_hardening.sql` — `profiles_private_col_select_grants=0`, `user_blocks` RLS enabled, `reports.reported_listing_id` `ON DELETE SET NULL`.
+4. `20261129000003_account_deletion_and_remote_parity.sql` — `avatars` & `food-listing-images` set `public=false`, `claims` dropped from `supabase_realtime` (`["messages", "notifications"]` remain), `can_delete_my_account` & `delete_my_account` active.
+
+### Hosted Auth Settings Verified (`supabase config pull --dry-run`)
+- `auth.email.enable_confirmations`: `true`
+- `auth.email.smtp.enabled`: `true`, `host`: `smtp.gmail.com`, `port`: `587`, `sender_name`: `Annamithra` (credentials omitted)
+- `auth.site_url`: `foodshare://auth/callback`
+- `auth.additional_redirect_urls`: Updated cleanly (`23` patterns covering Web `http://localhost/**` + dev ports `3000/4173/5173/8081/8082/19006`, `http://127.0.0.1/**`, `https://*.vercel.app/**`, `https://*.netlify.app/**`, `https://*.expo.app/**`, Expo Go `exp://**`/`exps://**`, standalone `foodshare://**`), verified `14/14` live via `generateLink` (`task-3007`).
+- **Supabase Free Plan Limitation:** `auth_leaked_password_protection` (`WARN` in `get_advisors`) is unavailable on Supabase Free and remains disabled without bypassing plan rules.
 
 ---
 
-## 4. Rollback Guidance
+## 3. Legacy Columns & Rollback Notes
 
-- Legacy `food_listings.address_exact` and `food_listings.exact_location` remain intact (access revoked from `anon`/`authenticated`) until owner retention sign-off.
-- Pre-migration schema and data snapshots exist locally in `supabase/.temp/backups/` (`pre_migration_public_schema.sql`, `pre_migration_public_data.sql`, `pre_migration_metadata.json`).
+- Legacy `food_listings.address_exact` and `food_listings.exact_location` remain preserved with zero `anon`/`authenticated` `SELECT`/`INSERT`/`UPDATE` grants; do **not** drop them without an owner retention assessment and approval.
+- Baseline real accounts verified untouched: `total_users = 2`, `demo_domain_users = 0` (`%@foodshare.local`), `food_listings = 1`, `storage.objects = 0`.

@@ -56,7 +56,7 @@ export default function ChatScreen() {
     setInputContent('');
     try {
       await sendMessage(msg);
-    } catch (e) {
+    } catch {
       setInputContent(msg); // restore on error
     }
   };

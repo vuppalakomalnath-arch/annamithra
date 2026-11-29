@@ -1,6 +1,6 @@
 import { Platform } from 'react-native';
 import * as Linking from 'expo-linking';
-import Constants, { AppOwnership } from 'expo-constants';
+import Constants from 'expo-constants';
 
 export type AuthRuntimeEnvironment =
   | 'web_localhost'

@@ -98,7 +98,7 @@ export default function ListingDetailsScreen() {
     try {
       setSubmittingRequest(true);
       // Server-authoritative RPC call
-      const { data, error: rpcError } = await supabase.rpc('request_food_claim', {
+      const { error: rpcError } = await supabase.rpc('request_food_claim', {
         p_listing_id: listing.id,
         p_quantity: qty,
         p_notes: notes || null,

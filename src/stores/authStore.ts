@@ -286,7 +286,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
           user: null,
           reason: evaluated.reason,
         };
-      } catch (err) {
+      } catch {
         // Fail closed on unexpected exception
         set({
           session: null,
