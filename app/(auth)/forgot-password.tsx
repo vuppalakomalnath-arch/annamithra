@@ -11,7 +11,10 @@ import {
   getSupabaseConfigError,
 } from "../../src/lib/supabase";
 import { forgotPasswordSchema } from "../../src/features/auth/schemas/authSchemas";
-import { formatAuthErrorMessage } from "../../src/features/auth/utils/authRedirect";
+import {
+  formatAuthErrorMessage,
+  getExpoGoRedirectWarning,
+} from "../../src/features/auth/utils/authRedirect";
 import { showAppAlert } from "../../src/utils/appAlert";
 
 const COOLDOWN_SECONDS = 60;
@@ -23,6 +26,9 @@ export default function ForgotPasswordScreen() {
   const [loading, setLoading] = useState(false);
   const [cooldown, setCooldown] = useState(0);
   const [sentTo, setSentTo] = useState<string | null>(null);
+  const [devRedirectWarning] = useState<string | null>(() =>
+    getExpoGoRedirectWarning()
+  );
 
   useEffect(() => {
     if (cooldown <= 0) return;
@@ -73,6 +79,13 @@ export default function ForgotPasswordScreen() {
       </Text>
 
       <ConfigBanner />
+
+      {devRedirectWarning && (
+        <View style={styles.warningBanner}>
+          <Ionicons name="warning-outline" size={18} color="#92400e" />
+          <Text style={styles.warningText}>{devRedirectWarning}</Text>
+        </View>
+      )}
 
       {sentTo && (
         <View style={styles.successBanner}>
@@ -152,6 +165,23 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: "#166534",
     lineHeight: 18,
+  },
+  warningBanner: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 8,
+    backgroundColor: "#fffbeb",
+    borderWidth: 1,
+    borderColor: "#fde68a",
+    borderRadius: 8,
+    padding: 12,
+    marginBottom: 16,
+  },
+  warningText: {
+    flex: 1,
+    fontSize: 12,
+    color: "#92400e",
+    lineHeight: 17,
   },
   button: {
     marginTop: 10,

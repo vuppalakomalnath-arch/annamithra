@@ -181,13 +181,7 @@ export const resolveAuthRedirect = (
       environment = isLocalHost ? 'web_localhost' : 'web_configured_host';
     }
 
-    let warning: string | null = null;
-    if (ctx.isDev && parsed.hostname === 'localhost') {
-      const port = parsed.port || '8081';
-      warning = `Web dev is running on localhost (${redirectUrl}). Ensure "${redirectUrl}" is allowlisted in Supabase Redirect URLs, or open http://127.0.0.1:${port} instead (otherwise Supabase may fall back to foodshare://auth/callback).`;
-    }
-
-    return { environment, redirectUrl, warning };
+    return { environment, redirectUrl, warning: null };
   }
 
   // 2. Expo Go native runtime (LAN or Tunnel)
@@ -214,7 +208,7 @@ export const resolveAuthRedirect = (
       environment: isLan ? 'expo_go_lan' : 'expo_go_tunnel',
       redirectUrl: expoGoUrl,
       warning: isLan
-        ? `Expo Go is using a LAN IP redirect (${expoGoUrl}). Supabase falls back to foodshare://auth/callback unless "${expoGoUrl}" is allowlisted or you run "npx expo start -c --tunnel ngrok".`
+        ? `Expo Go is using a private LAN IP (${expoGoUrl}). Hosted Supabase Auth rejects private LAN IPs and falls back to foodshare://auth/callback; run "npx expo start -c --tunnel" (or use localhost/127.0.0.1 via adb reverse or simulator) for email verification and password reset links.`
         : null,
     };
   }
@@ -267,7 +261,10 @@ const getRuntimeRedirectContext = (): AuthRedirectContext => {
       ? window.location.origin
       : null;
 
-  const configuredWebUrl = process.env.EXPO_PUBLIC_WEB_URL?.trim() || null;
+  const configuredWebUrl =
+    process.env.EXPO_PUBLIC_WEB_URL?.trim() ||
+    process.env.EXPO_PUBLIC_APP_URL?.trim() ||
+    null;
 
   const rawScheme = Constants.expoConfig?.scheme;
   const appScheme = normalizeScheme(rawScheme) || 'foodshare';

@@ -446,11 +446,7 @@ function resolveAuthRedirect(ctx) {
     if (ctx.isDev) {
       environment = isLocalHost ? "web_localhost" : "web_configured_host";
     }
-    const warning =
-      ctx.isDev && parsed.hostname === "localhost"
-        ? `Web dev localhost warning for ${redirectUrl}`
-        : null;
-    return { environment, redirectUrl, warning };
+    return { environment, redirectUrl, warning: null };
   }
 
   const isExpoGo =
@@ -509,7 +505,7 @@ test("Multi-Environment Redirect Resolver: supports Web localhost, configured ho
   });
   assert.equal(webLocal.environment, "web_localhost");
   assert.equal(webLocal.redirectUrl, "http://localhost:8081/auth/callback");
-  assert.ok(webLocal.warning);
+  assert.equal(webLocal.warning, null);
 
   const webLoopback = resolveAuthRedirect({
     platformOS: "web",
