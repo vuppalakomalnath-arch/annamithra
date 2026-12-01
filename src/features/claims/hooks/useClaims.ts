@@ -1,6 +1,7 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../../../lib/supabase';
 import { useAuthStore } from '../../../stores/authStore';
+import { parsePostgisPoint } from '../utils/pickupDirections';
 
 export const PUBLIC_CLAIM_COLUMNS =
   'id, listing_id, receiver_id, requested_quantity, status, donor_confirmed_at, receiver_confirmed_at, handover_otp_expires_at, handover_otp_attempts, handover_otp_locked_until, notes, created_at, updated_at';
@@ -105,6 +106,7 @@ export const useClaims = () => {
               description,
               food_type,
               unit,
+              status,
               safe_pickup_deadline,
               storage_instructions,
               address_approx,
@@ -129,13 +131,15 @@ export const useClaims = () => {
         if (error) throw error;
 
         let exactAddress: string | null = null;
+        let hasExactCoordinates = false;
         if (data?.listing_id) {
           const { data: privateLoc } = await supabase
             .from('food_listing_private_locations')
-            .select('address_exact')
+            .select('address_exact, exact_location')
             .eq('listing_id', data.listing_id)
             .maybeSingle();
           exactAddress = privateLoc?.address_exact ?? null;
+          hasExactCoordinates = Boolean(parsePostgisPoint(privateLoc?.exact_location));
         }
 
         let receiverOtp: string | null = null;
@@ -169,6 +173,7 @@ export const useClaims = () => {
           ? {
               ...baseFoodListing,
               address_exact: exactAddress,
+              has_exact_coordinates: hasExactCoordinates,
               profiles: baseFoodListing.profiles
                 ? {
                     ...baseFoodListing.profiles,

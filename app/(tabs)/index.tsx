@@ -7,6 +7,8 @@ import {
   TouchableOpacity,
   RefreshControl,
   TextInput,
+  ActivityIndicator,
+  Platform,
 } from 'react-native';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -16,6 +18,7 @@ import { FilterSheet } from '../../src/features/discovery/components/FilterSheet
 import { OpenStreetMapView } from '../../src/features/discovery/components/OpenStreetMapView';
 import { ConfigBanner } from '../../src/components/ui/ConfigBanner';
 import { LoadingState } from '../../src/components/ui/LoadingState';
+import { INDIA_DEFAULT_COORDS, openDeviceLocationSettings } from '../../src/utils/gpsLocation';
 
 export default function DiscoveryScreen() {
   const {
@@ -24,6 +27,14 @@ export default function DiscoveryScreen() {
     isRefetching,
     refetch,
     coords,
+    userGpsCoords,
+    hasGpsFix,
+    gpsStatus,
+    gpsMessage,
+    isLocating,
+    recenterSignal,
+    locateUser,
+    handleViewportChange,
     filters,
     setFilters,
   } = useDiscovery();
@@ -85,12 +96,28 @@ export default function DiscoveryScreen() {
 
       {/* View Switcher and Radius Pill */}
       <View style={styles.subHeader}>
-        <View style={styles.locationPill}>
-          <Ionicons name="location-sharp" size={13} color="#16a34a" />
-          <Text style={styles.locationPillText}>
-            Within {(filters.radiusMeters / 1000).toFixed(0)} km
+        <TouchableOpacity
+          onPress={() => void locateUser()}
+          style={[styles.locationPill, hasGpsFix && styles.locationPillActive]}
+          disabled={isLocating}
+        >
+          {isLocating ? (
+            <ActivityIndicator size="small" color="#16a34a" />
+          ) : (
+            <Ionicons
+              name={hasGpsFix ? 'locate' : 'location-sharp'}
+              size={14}
+              color={hasGpsFix ? '#15803d' : '#0284c7'}
+            />
+          )}
+          <Text style={[styles.locationPillText, hasGpsFix && styles.locationPillTextActive]}>
+            {isLocating
+              ? 'Finding GPS...'
+              : hasGpsFix
+              ? `GPS • Within ${(filters.radiusMeters / 1000).toFixed(0)} km`
+              : 'India View • Tap for GPS'}
           </Text>
-        </View>
+        </TouchableOpacity>
 
         <View style={styles.viewToggle}>
           <TouchableOpacity
@@ -139,13 +166,65 @@ export default function DiscoveryScreen() {
         </View>
       </View>
 
+      {/* Non-blocking GPS / Location Status Banner */}
+      {!hasGpsFix && gpsMessage && (
+        <View style={styles.gpsBanner}>
+          <Ionicons name="information-circle-outline" size={16} color="#0369a1" />
+          <Text style={styles.gpsBannerText} numberOfLines={2}>
+            {gpsMessage}
+          </Text>
+          {gpsStatus === 'permanently_denied' && Platform.OS !== 'web' ? (
+            <TouchableOpacity
+              onPress={() => void openDeviceLocationSettings()}
+              style={styles.gpsBannerBtn}
+            >
+              <Text style={styles.gpsBannerBtnText}>Open Settings</Text>
+            </TouchableOpacity>
+          ) : (
+            <TouchableOpacity
+              onPress={() => void locateUser()}
+              disabled={isLocating}
+              style={styles.gpsBannerBtn}
+            >
+              <Text style={styles.gpsBannerBtnText}>
+                {isLocating ? 'Locating...' : 'Use GPS'}
+              </Text>
+            </TouchableOpacity>
+          )}
+        </View>
+      )}
+
       {/* Content: List or Map View */}
       {viewMode === 'map' ? (
-        <OpenStreetMapView
-          userCoords={coords}
-          listings={listings}
-          onSelectListing={(id) => router.push(`/listing/${id}`)}
-        />
+        <View style={styles.mapWrapper}>
+          <OpenStreetMapView
+            userCoords={userGpsCoords ?? coords ?? INDIA_DEFAULT_COORDS}
+            hasGpsFix={hasGpsFix}
+            recenterSignal={recenterSignal}
+            listings={listings}
+            onSelectListing={(id) => router.push(`/listing/${id}`)}
+            onViewportChange={handleViewportChange}
+          />
+          <TouchableOpacity
+            onPress={() => void locateUser()}
+            disabled={isLocating}
+            style={styles.mapGpsFab}
+            accessibilityLabel="Center map on my GPS location"
+          >
+            {isLocating ? (
+              <ActivityIndicator size="small" color="#16a34a" />
+            ) : (
+              <Ionicons
+                name={hasGpsFix ? 'locate' : 'navigate-outline'}
+                size={20}
+                color={hasGpsFix ? '#16a34a' : '#0284c7'}
+              />
+            )}
+            <Text style={styles.mapGpsFabText}>
+              {hasGpsFix ? 'Recenter GPS' : 'Use My GPS'}
+            </Text>
+          </TouchableOpacity>
+        </View>
       ) : (
         <FlatList
           data={listings}
@@ -293,12 +372,76 @@ const styles = StyleSheet.create({
   locationPill: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
+    gap: 5,
+    paddingVertical: 4,
+    paddingHorizontal: 8,
+    borderRadius: 8,
+    backgroundColor: '#eff6ff',
+  },
+  locationPillActive: {
+    backgroundColor: '#f0fdf4',
   },
   locationPillText: {
     fontSize: 12,
     fontWeight: '600',
-    color: '#4b5563',
+    color: '#0369a1',
+  },
+  locationPillTextActive: {
+    color: '#15803d',
+  },
+  gpsBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: '#f0f9ff',
+    borderBottomWidth: 1,
+    borderBottomColor: '#bae6fd',
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+  },
+  gpsBannerText: {
+    flex: 1,
+    fontSize: 12,
+    color: '#0c4a6e',
+  },
+  gpsBannerBtn: {
+    backgroundColor: '#0284c7',
+    paddingVertical: 5,
+    paddingHorizontal: 10,
+    borderRadius: 6,
+  },
+  gpsBannerBtnText: {
+    color: '#ffffff',
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  mapWrapper: {
+    flex: 1,
+    position: 'relative',
+  },
+  mapGpsFab: {
+    position: 'absolute',
+    right: 14,
+    bottom: 22,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: '#ffffff',
+    paddingVertical: 10,
+    paddingHorizontal: 14,
+    borderRadius: 24,
+    borderWidth: 1,
+    borderColor: '#e5e7eb',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.16,
+    shadowRadius: 4,
+    elevation: 4,
+  },
+  mapGpsFabText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#111827',
   },
   viewToggle: {
     flexDirection: 'row',

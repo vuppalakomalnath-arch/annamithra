@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   View,
   Text,
@@ -12,6 +12,10 @@ import { useAuth } from '../../src/features/auth/hooks/useAuth';
 import { getProtectedRedirectHref } from '../../src/features/auth/utils/authVerification';
 import { showAppAlert } from '../../src/utils/appAlert';
 import { toSafeErrorMessage } from '../../src/utils/safeError';
+import {
+  fetchAuthorizedPickupCoordinates,
+  launchExternalDirections,
+} from '../../src/features/claims/utils/pickupDirections';
 import { Card } from '../../src/components/ui/Card';
 import { Badge } from '../../src/components/ui/Badge';
 import { Button } from '../../src/components/ui/Button';
@@ -33,7 +37,14 @@ export default function ClaimCoordinationScreen() {
 
   const [otpInput, setOtpInput] = useState('');
   const [verifying, setVerifying] = useState(false);
+  const [openingDirections, setOpeningDirections] = useState(false);
+  const [nowMs, setNowMs] = useState(() => Date.now());
   const isVerifying = verifying || isConfirmingHandover;
+
+  useEffect(() => {
+    const intervalId = setInterval(() => setNowMs(Date.now()), 30000);
+    return () => clearInterval(intervalId);
+  }, []);
 
   if (!isInitialized) {
     return <LoadingState message="Verifying authentication..." style={{ flex: 1 }} />;
@@ -70,8 +81,40 @@ export default function ClaimCoordinationScreen() {
   const isReceiver = user?.id === claim.receiver_id;
   const isApproved = claim.status === 'approved';
   const isCompleted = claim.status === 'completed';
+  const isDeadlineExpired = Boolean(
+    listing?.safe_pickup_deadline &&
+      Number.isFinite(new Date(listing.safe_pickup_deadline).getTime()) &&
+      new Date(listing.safe_pickup_deadline).getTime() <= nowMs
+  );
+  const canGetDirections =
+    isReceiver &&
+    !isDonor &&
+    isApproved &&
+    listing?.status !== 'cancelled' &&
+    !isDeadlineExpired &&
+    Boolean(listing?.has_exact_coordinates);
 
   const otherUser = isDonor ? claim.receiver : listing?.profiles;
+
+  const handleGetDirections = async () => {
+    if (openingDirections) return;
+    setOpeningDirections(true);
+    try {
+      const exactCoords = await fetchAuthorizedPickupCoordinates(claimId, user?.id);
+      await launchExternalDirections(exactCoords);
+    } catch (e: any) {
+      showAppAlert(
+        'Directions Unavailable',
+        toSafeErrorMessage(
+          e,
+          'Could not open navigation for this pickup claim. Please verify the claim is still approved.'
+        )
+      );
+      refetch();
+    } finally {
+      setOpeningDirections(false);
+    }
+  };
 
   const handleReceiverConfirm = async () => {
     try {
@@ -208,6 +251,18 @@ export default function ClaimCoordinationScreen() {
             <Text style={styles.unlockedNote}>
               Private address unlocked for approved pickup.
             </Text>
+            {canGetDirections && (
+              <Button
+                title="Get Directions"
+                variant="secondary"
+                size="sm"
+                loading={openingDirections}
+                disabled={openingDirections}
+                icon={<Ionicons name="navigate-outline" size={16} color="#ffffff" />}
+                onPress={handleGetDirections}
+                style={{ marginTop: 12 }}
+              />
+            )}
           </View>
         ) : (
           <View style={styles.lockedBox}>

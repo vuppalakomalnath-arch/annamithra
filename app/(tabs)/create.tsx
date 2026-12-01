@@ -27,6 +27,10 @@ import {
   createThrottledNominatimReverseGeocoder,
   looksLikeExactStreetAddress,
 } from '../../src/utils/geocoding';
+import {
+  openDeviceLocationSettings,
+  requestCurrentGpsPosition,
+} from '../../src/utils/gpsLocation';
 import { FoodType, Allergen } from '../../src/types/models';
 
 const reverseGeocodeWebThrottled = createThrottledNominatimReverseGeocoder();
@@ -103,41 +107,24 @@ export default function CreateListingScreen() {
     setDetectingLocation(true);
 
     try {
-      let lat: number;
-      let lng: number;
-
-      if (Platform.OS === 'web') {
-        if (typeof navigator === 'undefined' || !navigator.geolocation) {
-          throw new Error('Browser geolocation is not supported in this browser.');
+      const gpsResult = await requestCurrentGpsPosition({ interactive: true });
+      if (gpsResult.status !== 'granted' || !gpsResult.coords) {
+        const msg =
+          gpsResult.message || 'Location permission is required to detect nearby coordinates.';
+        setGpsError(msg);
+        if (gpsResult.status === 'permanently_denied' && Platform.OS !== 'web') {
+          showAppAlert('Permission Required', msg, [
+            { text: 'Cancel', style: 'cancel' },
+            { text: 'Open Settings', onPress: () => void openDeviceLocationSettings() },
+          ]);
+        } else {
+          showAppAlert('Location Unavailable', msg);
         }
-
-        const pos = await new Promise<GeolocationPosition>((resolve, reject) => {
-          navigator.geolocation.getCurrentPosition(resolve, reject, {
-            enableHighAccuracy: false,
-            timeout: 15000,
-            maximumAge: 60000,
-          });
-        });
-
-        lat = pos.coords.latitude;
-        lng = pos.coords.longitude;
-      } else {
-        const { status } = await Location.requestForegroundPermissionsAsync();
-        if (status !== 'granted') {
-          showAppAlert(
-            'Permission Denied',
-            'Location permission is required to detect nearby coordinates.'
-          );
-          setGpsError('Location permission denied.');
-          return;
-        }
-
-        const loc = await Location.getCurrentPositionAsync({
-          accuracy: Location.Accuracy.Balanced,
-        });
-        lat = loc.coords.latitude;
-        lng = loc.coords.longitude;
+        return;
       }
+
+      const lat = gpsResult.coords.latitude;
+      const lng = gpsResult.coords.longitude;
 
       setLatitude(lat);
       setLongitude(lng);
@@ -168,7 +155,7 @@ export default function CreateListingScreen() {
             const place = geocode[0];
             const approx = `${
               place.subregion || place.district || place.city || 'Neighborhood'
-            }, near ${place.street || 'Central'}`;
+            }, near ${place.street || 'Central Area'}`;
             const exact = `${place.streetNumber || ''} ${place.street || ''}, ${
               place.city || ''
             }`.trim();
@@ -188,11 +175,7 @@ export default function CreateListingScreen() {
     } catch (e: any) {
       console.warn('Location detection failed:', e);
       const errMsg =
-        e?.code === 1
-          ? 'Browser location permission was denied. Allow location access in your browser address bar or enter your address manually.'
-          : e?.code === 3
-          ? 'Location lookup timed out. Please try again or enter your address manually.'
-          : e?.message || 'Unable to capture GPS location. Please enter your address manually.';
+        e?.message || 'Unable to capture GPS location. Please try again.';
       setGpsError(errMsg);
       showAppAlert('Location Error', errMsg);
     } finally {
@@ -240,11 +223,19 @@ export default function CreateListingScreen() {
       return;
     }
 
+    if (latitude === null || longitude === null) {
+      const msg = 'Please tap "Use Current GPS" so pickup coordinates can be captured for your listing.';
+      setGpsError(msg);
+      setSubmitError(msg);
+      showAppAlert('Pickup Location Required', msg);
+      return;
+    }
+
     const qtyNum = parseFloat(totalQuantity);
     const prepAgo = parseFloat(prepAgoHours) || 0;
     const safeAhead = parseFloat(safeAheadHours) || 4;
-    const resolvedLat = latitude ?? 37.7749;
-    const resolvedLng = longitude ?? -122.4194;
+    const resolvedLat = latitude;
+    const resolvedLng = longitude;
 
     const validation = createListingSchema.safeParse({
       title,
@@ -507,7 +498,7 @@ export default function CreateListingScreen() {
 
         <Input
           label="Approximate Area (Public) *"
-          placeholder="e.g. Sunset District, near 19th Ave"
+          placeholder="e.g. Indiranagar, near 100 Feet Road"
           value={addressApprox}
           onChangeText={(v) => {
             setAddressApprox(v);
@@ -529,7 +520,7 @@ export default function CreateListingScreen() {
 
         <Input
           label="Exact Pickup Address (Hidden Until Approved) *"
-          placeholder="e.g. 1420 19th Ave, Apt 3B, buzzer #12"
+          placeholder="e.g. Flat 3B, 12th Main Road, near Metro Station"
           value={addressExact}
           onChangeText={(v) => {
             setAddressExact(v);
