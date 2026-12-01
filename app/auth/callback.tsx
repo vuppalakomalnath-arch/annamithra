@@ -125,7 +125,11 @@ export default function AuthCallbackScreen() {
           typeof window !== "undefined" &&
           window.history?.replaceState
         ) {
-          window.history.replaceState(null, "", window.location.pathname);
+          window.history.replaceState(
+            window.history.state,
+            "",
+            window.location.pathname,
+          );
         }
       };
 
@@ -160,6 +164,33 @@ export default function AuthCallbackScreen() {
 
     resolveCallback();
   }, [linkingUrl, searchQuery]);
+
+  useEffect(() => {
+    if (status === "verifying") return;
+    if (
+      Platform.OS !== "web" ||
+      typeof window === "undefined" ||
+      !window.history?.replaceState
+    ) {
+      return;
+    }
+    const scrub = () => {
+      if (window.location.search || window.location.hash) {
+        window.history.replaceState(
+          window.history.state,
+          "",
+          window.location.pathname,
+        );
+      }
+    };
+    scrub();
+    const t1 = setTimeout(scrub, 100);
+    const t2 = setTimeout(scrub, 400);
+    return () => {
+      clearTimeout(t1);
+      clearTimeout(t2);
+    };
+  }, [status]);
 
   if (status === "verifying") {
     return (

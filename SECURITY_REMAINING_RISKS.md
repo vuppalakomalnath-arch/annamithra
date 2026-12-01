@@ -1,6 +1,6 @@
 # Security Remaining Risks & Accepted Limitations — FoodShare (Annamithra)
 
-This document records all **known platform-plan limitations**, **incomplete operational/backup/QA surfaces**, and **intentional trade-offs** on branch `security-audit`.
+This document records all **known platform-plan limitations**, **incomplete operational/backup/QA surfaces**, and **intentional trade-offs** on branch `main`.
 
 ---
 
@@ -24,18 +24,19 @@ This document records all **known platform-plan limitations**, **incomplete oper
 
 ## 3. Hosting, Legal Plan, Mobile Build & QA Gaps
 
-3. **Vercel Authentication & Commercial Plan Restriction (`BLOCKED`)**
-   - `npx vercel whoami` returned `Logged out` and `.vercel/` is absent. Preview deployment, live HTTP header verification (`vercel.json`), and production Web deployment await Vercel login and owner approval.
-   - **Vercel Hobby License Constraint:** Vercel Hobby is restricted to personal, non-commercial use. If FoodShare / Annamithra is operated commercially or at organizational scale, upgrade to **Vercel Pro** (or another commercial host) before launch.
+3. **Vercel Production Live (`PASS`) & Hobby Plan Restriction (`NOTE`)**
+   - Project `vuppalakomalnath-archs-projects/annamithra-foodshare` (`prj_IoqmaqrjIy2jLPDjOBzjCw2qVlJf`) is live on Production `https://annamithra-foodshare.vercel.app` (`dpl_3D5i2vdADyZzDPcd2yrRcJMpuGzS`) with the verified `app/auth/callback.tsx` URL-scrub fix, CSP/security headers, and live Chrome verification complete. Manual CLI deploys used (owner skipped `npx vercel git connect`).
+   - **Vercel Hobby License Constraint:** Owner confirmed **Vercel Hobby**, which is restricted to personal, non-commercial use. Upgrade to **Vercel Pro** (or another commercial host) before commercial operation.
+   - **Owner Supabase Free-Plan Risk Acceptance:** Owner accepted the current Supabase Free-plan limitations (`auth_leaked_password_protection` disabled, `pitr_enabled: false`, `public`-only backups) for initial launch.
 
-4. **EAS Project Linkage, Android Signing & Emulator/Device QA (`BLOCKED` / `NOT TESTED`)**
-   - `eas-cli/27.11.0` is logged in as `vuppalakomalnath1`, **but `app.json` lacks `extra.eas.projectId`** (awaiting owner confirmation of Expo account `vuppalakomalnath1` vs `vuppalakomalnath1s-team` before running `eas init`, upload keystore setup, and `eas build --platform android --profile production`).
-   - Android SDK (`adb`, `emulator`, `sdkmanager`), JDK, and physical devices are absent locally (`NOT TESTED` for emulator and `A-01..A-12` / `I-01..I-12` hardware QA). Interactive Chrome UI replay is also `NOT TESTED` (timed out earlier awaiting remote debugging permission).
+4. **EAS Android `.aab` Complete, Emulator & Physical-Device QA (`NOT TESTED`)**
+   - EAS project `@vuppalakomalnath1/food-share` (`c51c9f1a-5c78-4709-a53d-7222fcaf41c2`) is linked and Production `.aab` build `07688528-89eb-430f-acc6-cac793c91736` (`https://expo.dev/artifacts/eas/bGqasSJQ-IqawoQAjChGttC_-1kgB85hvsIZag0SqoY.aab`) finished with remote keystore `sK7TviYAld`.
+   - Android SDK (`adb`, `emulator`, `sdkmanager`, `android`), JDK, and physical devices are absent locally (`NOT TESTED` for emulator and `A-01..A-12` / `I-01..I-12` hardware QA). Run Android emulator / hardware tests before submitting the `.aab` to Google Play.
 
 5. **Code, Dependency & Git History Findings Investigated**
    - **Historical Commits `72dbfe2` & `4b0436a` (`'FoodShare123!'`):** Confirmed via `git grep` to be removed dev-only UI quick-switcher test credentials (`donor@foodshare.local`, `receiver@foodshare.local` + unit test strings). Hosted `auth.users` currently has `2` users and **`0` `%@foodshare.local` accounts**. Rotate any account that manually used `'FoodShare123!'`; keep Git history unchanged unless owner approves `git filter-repo` after verified backup.
    - **Legacy Exact Columns (`food_listings.address_exact`, `exact_location`):** `1` row preserved in `food_listing_private_locations`; `anon`/`authenticated` `SELECT`/`INSERT`/`UPDATE` grants = `0`. Retain until owner retention sign-off.
    - **`5` Moderate `npm audit` Advisories (`0` High, `0` Critical):** `minimatch` via `@expo/fingerprint` -> `expo` (`fixAvailable` proposes breaking major downgrade `expo@52.0.49`) and dev-only `@expo/ngrok` -> `uuid` (`fixAvailable: false`). Kept SDK 58 pinned.
    - **`6` Expo SDK 58 Notices (`expo-doctor`):** `react-native-webview` (`13.17.0` vs `14.0.1`), `expo` (`58.0.26` vs `~58.1.0`), `expo-crypto`, `expo-location`, `expo-router`, `react-native-svg` kept stable to avoid breaking changes.
-   - **ESLint (`0` errors, `3` warnings):** Reduced from `10` -> `3` intentional hook `exhaustive-deps` warnings (`app/auth/callback.tsx:162`, `OpenStreetMapView.tsx:25,49`).
+   - **ESLint (`0` errors, `3` warnings):** Reduced from `10` -> `3` intentional hook `exhaustive-deps` warnings (`app/auth/callback.tsx:166`, `OpenStreetMapView.tsx:25,49`).
    - **Docker SQL Suites:** Docker Desktop pipe (`//./pipe/dockerDesktopLinuxEngine`) offline locally (`NOT TESTED` after final UI edits; DB migrations unchanged and verified `68/68` live on hosted `exxkobaplttxxjoommoo`).

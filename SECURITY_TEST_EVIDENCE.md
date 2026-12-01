@@ -1,21 +1,24 @@
 # Security Test Evidence — FoodShare (Annamithra)
 
-**Branch:** `security-audit`  
+**Branch:** `main`  
 **Workspace:** `e:\Food`  
 **Hosted Project:** `annamithra` (`exxkobaplttxxjoommoo`, `https://exxkobaplttxxjoommoo.supabase.co`, Supabase Free Plan)  
 
 ---
 
-## 1. Static Type Checking, Linting, Dependency Audit & Web Build
+## 1. Static Type Checking, Linting, Dependency Audit, Web & EAS Builds
 
 | Check / Command | Latest Observed Result | Observed Details |
 |---|---|---|
 | `npx tsc --noEmit` | **PASS** (Exit `0`) | `0` TypeScript errors across `app/` and `src/` (`strict: true`) |
-| `npm run lint` (`eslint .`) | **PASS** (Exit `0`) | **`0` errors**, **`3` warnings** (reduced from `10` after safely removing `7` unused bindings/imports; remaining `3` are intentional hook `exhaustive-deps` in `app/auth/callback.tsx:162` and `OpenStreetMapView.tsx:25,49`) |
-| `npm test` (`node --test tests/unit/*.test.mjs`) | **PASS** (**`57/57`**) | `57` passed, `0` failed, `0` skipped (`491.3 ms`) across `8` unit test files |
+| `npm run lint` (`eslint .`) | **PASS** (Exit `0`) | **`0` errors**, **`3` warnings** (reduced from `10`; remaining `3` are intentional hook `exhaustive-deps` in `app/auth/callback.tsx:166` and `OpenStreetMapView.tsx:25,49`) |
+| `npm test` (`node --test tests/unit/*.test.mjs`) | **PASS** (**`57/57`**) | `57` passed, `0` failed, `0` skipped (`461.0 ms`) across `8` unit test files |
 | `npm audit --json` | **`0` Critical, `0` High** | `5` moderate advisories (`@expo/fingerprint` -> `minimatch` proposing breaking major downgrade `expo@52.0.49`; dev-only `@expo/ngrok` -> `uuid` with `fixAvailable: false`) |
-| `npx expo config --type public --json` | **PASS** (Exit `0`) | Valid SDK `58.0.0` config (`com.annamithra.foodshare`, `ACCESS_COARSE_LOCATION` & `ACCESS_FINE_LOCATION` only, zero `RECORD_AUDIO`); `extra.eas.projectId` currently absent |
-| `npx expo export --platform web` & bundle audit | **PASS** (Exit `0`) | Exported `dist/` (`23` JS bundles, `37` assets, `_headers`); `25` `.js/.html/.json` files scanned with **`0` secret matches**; local HTTP server test verified `200` + CSP/`X-Frame-Options: DENY`/`nosniff` + SPA rewrites across `/`, `/auth/callback`, `/listing/:id`, `/claim/:id`, `/chat/:id` |
+| `npx expo config --type public --json` | **PASS** (Exit `0`) | Valid SDK `58.0.0` config (`com.annamithra.foodshare`, `ACCESS_COARSE_LOCATION` & `ACCESS_FINE_LOCATION` only, zero `RECORD_AUDIO`, `extra.eas.projectId = "c51c9f1a-5c78-4709-a53d-7222fcaf41c2"`, `adaptiveIcon` pointed to `assets/android-icon-*.png`) |
+| `npx expo export --platform web` & bundle audit | **PASS** (Exit `0`) | Exported `dist/` (`23` JS bundles, `37` assets, `favicon.ico`, `index.html`, `metadata.json`); scanned deployed Vercel bundles with **`0` secret matches** (`sb_secret_` prefix check inside `@supabase/supabase-js` SDK & `smtp.gmail.com` troubleshooting text only) |
+| Vercel Preview & Production (`dpl_HZr5kzTycptKun6pQJNqTx7C7bju` & `dpl_3D5i2vdADyZzDPcd2yrRcJMpuGzS`) | **PASS** (Exit `0`) | Live Production `https://annamithra-foodshare.vercel.app` & Preview `https://annamithra-foodshare-nnz68w3pp-vuppalakomalnath-archs-projects.vercel.app` both `READY`; verified `HTTP 200`, CSP / `X-Frame-Options: DENY` / `nosniff` / HSTS across `9` routes (`/`, `/auth/callback`, `/listing/...`, `/claim/test`, `/chat/test`, `/moderation/admin`, `/login`, `/metadata.json`, `/favicon.ico`), `0` secrets, and `history.state` callback fix live in `entry-b604d38bf13b56d9f974e86be8876075.js`. |
+| Chrome Interactive UI Verification (`browser` subagents `861ecc38`, `fe0c2422`, `8389a09b`) | **PASS** | Live `https://annamithra-foodshare.vercel.app`: `/auth/callback` query (`?error=...`) & hash (`#error=...`) URL scrubbing verified `window.location.search === ""` and `hash === ""` on both initial load and reload (`0` console errors, `0` failed HTTP requests); `/`, `/login`, `/register`, `/forgot-password` verified `HTTP 200` with `0` JS errors & `0` failed requests; owner confirmed Web walkthrough complete. |
+| EAS Android `.aab` Production Build (`07688528-89eb-430f-acc6-cac793c91736`) | **PASS** (`FINISHED`) | `@vuppalakomalnath1/food-share`, `production` profile (`app-bundle`), `com.annamithra.foodshare`, SDK `58.0.0`, remote keystore `sK7TviYAld`, `.aab` artifact `https://expo.dev/artifacts/eas/bGqasSJQ-IqawoQAjChGttC_-1kgB85hvsIZag0SqoY.aab` (~22m 56s build duration) |
 | `npx expo-doctor` | Advisory (Exit `1`) | `6` non-fatal SDK 58 version mismatch notices (`react-native-webview` `13.17.0` vs `14.0.1`, `expo` `58.0.26` vs `~58.1.0`, `expo-crypto`, `expo-location`, `expo-router`, `react-native-svg`) |
 
 ---
@@ -33,7 +36,4 @@
 | Area | Status | Reason / Scope |
 |---|---|---|
 | Local Docker SQL/PostgREST suites (`run_p0_pg_postgrest_verify.mjs`, `run_full_pg_postgrest_verify.mjs`, `run_final_verification.mjs`) | **NOT TESTED** *(in final pass)* | Docker Desktop daemon pipe (`//./pipe/dockerDesktopLinuxEngine`) offline locally during regression re-run; earlier runs passed `P0_EXIT:0`, `FULL_EXIT:0`, `FINAL_EXIT:0` prior to live hosted execution of identical SQL. |
-| Interactive Chrome UI Walkthrough (`dist/` & hosted Auth/UX) | **NOT TESTED** *(blocked earlier)* | Local `chrome_devtools` timed out awaiting `"Allow"` on Chrome remote debugging prompt; browser UI flows await Chrome debugging approval or live Vercel Preview URL. |
-| Vercel Preview & Production Deployments | **BLOCKED** | `npx vercel whoami` returned `Logged out`, no `.vercel` link exists in `E:\Food`. Requires owner Vercel login, project verification, and commercial/Hobby plan decision. |
-| Android EAS Linkage & `.aab` Production Build | **BLOCKED** | `eas-cli/27.11.0` logged in (`vuppalakomalnath1`), but `app.json` lacks `extra.eas.projectId`. Requires owner confirmation (`vuppalakomalnath1` vs `vuppalakomalnath1s-team`) before running `eas init` + `eas build --platform android --profile production`. |
-| Android Emulator & Physical Device QA (`A-01..A-12`, `I-01..I-12`) | **NOT TESTED** | No Android SDK (`adb`, `emulator`, `sdkmanager`), JDK, or physical Android/iOS device is available in this environment. |
+| Android Emulator & Physical Device QA (`A-01..A-12`, `I-01..I-12`) | **NOT TESTED** | No Android SDK (`adb`, `emulator`, `sdkmanager`, `android`), JDK, or physical Android/iOS device is available in this environment (`07688528-89eb-430f-acc6-cac793c91736` `.aab` built cleanly in EAS cloud). |

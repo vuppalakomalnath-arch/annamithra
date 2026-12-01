@@ -23,13 +23,12 @@ Hosted Supabase backend (`exxkobaplttxxjoommoo`, Free Plan) migrations `20261128
 
 ## 4. Vercel Web Deployment (`Framework: Other`, `npx expo export --platform web`, `dist`)
 
-- [x] Built `dist/` locally (`0` secret patterns across `25` files) and verified local HTTP SPA rewrites + security headers (`vercel.json` & `public/_headers`).
-- [ ] **Authenticate & Link Vercel:** Log into Vercel (`vercel login`), confirm intended project/team, confirm whether Hobby (non-commercial only) or Pro is required, and link `E:\Food`.
-- [ ] **Preview & Production Deployments:** Deploy Preview (`vercel deploy`), run full Web UI smoke tests (Auth, Explore, Listing, Claim/Handover, Chat, Privacy, Images, Refresh/Deep-Links, Console/Network errors, live CSP/headers), obtain owner approval, then deploy Production (`vercel --prod`).
+- [x] Built `dist/` locally (`0` secret patterns) and verified local HTTP SPA rewrites + security headers (`vercel.json` & `public/_headers`).
+- [x] Linked Vercel project `vuppalakomalnath-archs-projects/annamithra-foodshare` (`prj_IoqmaqrjIy2jLPDjOBzjCw2qVlJf`), configured public `EXPO_PUBLIC_SUPABASE_URL` & `EXPO_PUBLIC_SUPABASE_ANON_KEY`, deployed Preview (`dpl_HZr5kzTycptKun6pQJNqTx7C7bju`) and updated Production (`dpl_3D5i2vdADyZzDPcd2yrRcJMpuGzS` -> `https://annamithra-foodshare.vercel.app`), verified CSP/HSTS/`X-Frame-Options: DENY` headers & `0` secrets, and passed live Chrome verification on `/auth/callback` & core routes.
+- [x] **Owner Decisions Recorded:** Owner approved Production promotion, selected **Vercel Hobby** (personal/non-commercial license constraint noted; skipped `npx vercel git connect`), accepted Supabase Free-plan risks, and confirmed Web walkthrough complete.
 
 ## 5. Android EAS Build & QA (`com.annamithra.foodshare`)
 
-- [x] Verified `app.json` (`com.annamithra.foodshare`, `versionCode: 1`, `microphonePermission: false`) and `eas.json` (`production`: `app-bundle`).
-- [ ] **EAS Project Linkage (Owner Confirmation Required):** Confirm Expo account (`vuppalakomalnath1` vs `vuppalakomalnath1s-team`), run `eas init`, verify Android signing keystore (`eas credentials -p android`), set public `EXPO_PUBLIC_*` env vars, and build `.aab` (`eas build --platform android --profile production`).
-- [ ] **Android Emulator / Physical Device QA:** Complete `A-01`..`A-12` in [NATIVE_BUILD_AND_RUNTIME_TESTING.md](./NATIVE_BUILD_AND_RUNTIME_TESTING.md) (no local Android SDK/emulator or physical hardware currently available).
-- [ ] **Code Hygiene Follow-up:** Rotate any manually reused `'FoodShare123!'` credentials and decide whether `git filter-repo` is required for historical commits `72dbfe2` / `4b0436a`.
+- [x] Verified `app.json` (`com.annamithra.foodshare`, `versionCode: 1`, `microphonePermission: false`), fixed `adaptiveIcon` paths (`assets/android-icon-*.png`), initialized EAS `@vuppalakomalnath1/food-share` (`c51c9f1a-5c78-4709-a53d-7222fcaf41c2`), configured remote Android keystore (`sK7TviYAld`) & public EAS env vars, and built Production `.aab` (`07688528-89eb-430f-acc6-cac793c91736` -> `https://expo.dev/artifacts/eas/bGqasSJQ-IqawoQAjChGttC_-1kgB85hvsIZag0SqoY.aab`).
+- [ ] **Android Emulator / Physical Device QA:** Complete `A-01`..`A-12` in [NATIVE_BUILD_AND_RUNTIME_TESTING.md](./NATIVE_BUILD_AND_RUNTIME_TESTING.md) before Google Play submission (no local Android SDK/emulator or physical hardware currently available).
+- [ ] **Post-Launch Code Hygiene Follow-up:** Rotate any manually reused `'FoodShare123!'` credentials and decide whether `git filter-repo` is ever needed for historical commits `72dbfe2` / `4b0436a`.

@@ -8,30 +8,20 @@
 - EAS Build Profiles Configured: [eas.json](file:///e:/Food/eas.json) (`development`, `preview` APK, `production` AAB `app-bundle`)
 
 **Current Build & Runtime Environment Status:**
-- `npx expo config --type public --json` passed (`Exit 0`), confirming minimal Android permissions (`ACCESS_COARSE_LOCATION`, `ACCESS_FINE_LOCATION`, zero `RECORD_AUDIO`) and iOS `infoPlist` strings.
-- `eas-cli/27.11.0` is authenticated as `vuppalakomalnath1` (accounts: `vuppalakomalnath1`, `vuppalakomalnath1s-team`), **however `app.json` lacks `extra.eas.projectId`** (`eas project:info` fails). **Awaiting owner confirmation** of target Expo account/project before creating or linking an EAS project (`eas init`), configuring upload keystore, and building `.aab`.
+- `npx expo config --type public --json` passed (`Exit 0`), confirming minimal Android permissions (`ACCESS_COARSE_LOCATION`, `ACCESS_FINE_LOCATION`, zero `RECORD_AUDIO`), `adaptiveIcon` pointing to `assets/android-icon-*.png`, and iOS `infoPlist` strings.
+- **EAS Project Linkage (`PASS`):** Initialized `@vuppalakomalnath1/food-share` (`extra.eas.projectId = "c51c9f1a-5c78-4709-a53d-7222fcaf41c2"`), configured remote keystore (`sK7TviYAld`), and set public `EXPO_PUBLIC_SUPABASE_URL`, `EXPO_PUBLIC_SUPABASE_ANON_KEY`, and `EXPO_PUBLIC_WEB_URL=https://annamithra-foodshare.vercel.app` on `preview` & `production`.
+- **Android Production `.aab` Build (`PASS`):** Build `07688528-89eb-430f-acc6-cac793c91736` (`production` profile, SDK `58.0.0`, `com.annamithra.foodshare` v1.0.0 / `versionCode: 1`) **FINISHED** (`~22m 56s`). Artifact URL: `https://expo.dev/artifacts/eas/bGqasSJQ-IqawoQAjChGttC_-1kgB85hvsIZag0SqoY.aab` (Build Page: `https://expo.dev/accounts/vuppalakomalnath1/projects/food-share/builds/07688528-89eb-430f-acc6-cac793c91736`). Not submitted to Google Play.
 - Mobile session persistence (`Platform.OS !== 'web'`) uses chunked `expo-secure-store` (`src/lib/chunkedStorage.ts`, `src/lib/secureStorage.ts`, `src/lib/supabase.ts`), verified in `npm test`.
 - **Android Emulator & Physical Hardware Status:** Android SDK (`adb`, `emulator`, `sdkmanager`), JDK, and physical phones are **NOT present locally** (`NOT TESTED`). Live backend/web checks MUST NOT substitute for emulator/device QA.
 
 ---
 
-## 1. Android EAS Linkage, Signing & Build Sequence (Run After Owner Confirmation)
+## 1. Android EAS Linkage, Signing & Build Record
 
-1. Confirm target Expo account (`vuppalakomalnath1` or `vuppalakomalnath1s-team`) and initialize/link project:
-   ```bash
-   eas init --account <confirmed-account>
-   ```
-2. Verify resulting `extra.eas.projectId` in `app.json` and configure public EAS env vars:
-   - `EXPO_PUBLIC_SUPABASE_URL=https://exxkobaplttxxjoommoo.supabase.co`
-   - `EXPO_PUBLIC_SUPABASE_ANON_KEY=<anon-publishable-key>`
-   - `EXPO_PUBLIC_WEB_URL=https://<deployed-web-domain>`
-3. Inspect/configure Android upload keystore (`eas credentials -p android`) — preserve existing keystore if present; never print signing secrets.
-4. Build internal APK (`preview`) and Play Store AAB (`production`):
-   ```bash
-   eas build --platform android --profile preview
-   eas build --platform android --profile production
-   ```
-5. Record build ID, build URL, signing status, and artifact link. Do **not** submit to Google Play until hardware QA passes.
+1. Initialized EAS project (`@vuppalakomalnath1/food-share`, `c51c9f1a-5c78-4709-a53d-7222fcaf41c2`) and verified remote keystore (`sK7TviYAld`) without printing signing secrets.
+2. Configured EAS env vars (`preview` & `production`): `EXPO_PUBLIC_SUPABASE_URL`, `EXPO_PUBLIC_SUPABASE_ANON_KEY`, `EXPO_PUBLIC_WEB_URL=https://annamithra-foodshare.vercel.app`.
+3. Completed cloud `.aab` build `07688528-89eb-430f-acc6-cac793c91736`; internal `.apk` (`eas build --platform android --profile preview`) can be built when a physical device or emulator becomes available for testing.
+4. Do **not** submit `.aab` to Google Play until `A-01..A-12` pass on hardware/emulator.
 
 ---
 
